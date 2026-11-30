@@ -124,6 +124,8 @@ class PerformanceUnitMetrics(BaseModel):
     average_npk: float | None
     average_nhk: float | None
     average_nkp_awal: float | None
+    average_nko: float | None
+    average_nkp_perhitungan: float | None
     nkp_perhitungan_sangat_istimewa_count: int
     nkp_perhitungan_sangat_istimewa_percentage: float
     hukdis_count: int

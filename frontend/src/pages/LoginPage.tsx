@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import bgImage from '../assets/bg.jpg';
 
 export default function LoginPage() {
   const {
@@ -22,10 +23,75 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Subtle interactive parallax & ambient light coordinates
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [pointerOffset, setPointerOffset] = useState({ x: 0, y: 0 });
+  const [spotlightPos, setSpotlightPos] = useState({ x: 50, y: 42 });
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mediaQuery.matches);
+    const handleChange = (event: MediaQueryListEvent) => {
+      setPrefersReducedMotion(event.matches);
+      if (event.matches) setPointerOffset({ x: 0, y: 0 });
+    };
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
+  const handlePointerMove = (event: MouseEvent<HTMLElement>) => {
+    if (prefersReducedMotion) return;
+    const { innerWidth, innerHeight } = window;
+    if (!innerWidth || !innerHeight) return;
+    const normX = event.clientX / innerWidth - 0.5;
+    const normY = event.clientY / innerHeight - 0.5;
+    setPointerOffset({
+      x: Number((-normX * 14).toFixed(2)),
+      y: Number((-normY * 10).toFixed(2)),
+    });
+    setSpotlightPos({
+      x: Number(((event.clientX / innerWidth) * 100).toFixed(1)),
+      y: Number(((event.clientY / innerHeight) * 100).toFixed(1)),
+    });
+  };
+
+  const renderBackdrop = () => (
+    <div aria-hidden="true" className="login-backdrop pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      {/* 1. Twilight-graded cityscape image */}
+      <img
+        src={bgImage}
+        alt=""
+        className="login-backdrop-img h-full w-full object-cover object-center brightness-[0.42] contrast-[1.12] saturate-[0.82] transition-transform duration-500 ease-out will-change-transform"
+        style={{
+          transform: prefersReducedMotion
+            ? 'scale(1.04)'
+            : `scale(1.06) translate3d(${pointerOffset.x}px, ${pointerOffset.y}px, 0)`,
+        }}
+      />
+
+      {/* 2. Deep slate multiply tint to tame the bright daytime cyan sky */}
+      <div className="login-backdrop-tint absolute inset-0 bg-surface-950/60 mix-blend-multiply" />
+
+      {/* 3. Top-to-bottom horizon scrim so rooftops ground cleanly into dark slate */}
+      <div className="login-backdrop-scrim absolute inset-0 bg-gradient-to-b from-slate-950/80 via-slate-950/45 to-surface-950/95" />
+
+      {/* 4. Radial blue-hour vignette + subtle interactive cursor light */}
+      <div
+        className="login-backdrop-vignette absolute inset-0"
+        style={{
+          background: prefersReducedMotion
+            ? 'radial-gradient(ellipse 75% 60% at 50% 45%, rgba(14, 165, 233, 0.14), rgba(2, 6, 23, 0.88) 80%)'
+            : `radial-gradient(560px circle at ${spotlightPos.x}% ${spotlightPos.y}%, rgba(56, 189, 248, 0.14), transparent 70%), radial-gradient(ellipse 80% 65% at 50% 45%, rgba(14, 165, 233, 0.10), rgba(2, 6, 23, 0.88) 82%)`,
+        }}
+      />
+    </div>
+  );
+
   if (isLoading) {
     return (
-      <main className="login-page flex min-h-screen items-center justify-center bg-surface-950 px-4 text-sm text-slate-400">
-        <div className="flex items-center gap-2.5 rounded-2xl border border-slate-800 bg-slate-900/80 px-5 py-3.5 shadow-lg">
+      <main className="login-page relative isolate flex min-h-screen items-center justify-center bg-surface-950 px-4 text-sm text-slate-300">
+        {renderBackdrop()}
+        <div className="flex items-center gap-2.5 rounded-2xl border border-slate-700/70 bg-slate-900/80 px-5 py-3.5 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-xl">
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
@@ -77,18 +143,18 @@ export default function LoginPage() {
         : null);
 
   return (
-    <main className="login-page relative isolate flex min-h-screen items-center justify-center bg-surface-950 px-4 py-12 text-slate-100 sm:px-6">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_75%_45%_at_50%_-5%,rgba(14,165,233,0.14),transparent)]"
-      />
+    <main
+      onMouseMove={handlePointerMove}
+      className="login-page relative isolate flex min-h-screen items-center justify-center bg-surface-950 px-4 py-12 text-slate-100 sm:px-6"
+    >
+      {renderBackdrop()}
 
-      <div className="login-shell grid w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/90 shadow-2xl lg:grid-cols-[1.05fr_1fr]">
-        {/* Institutional Brand & Capability Panel */}
-        <aside className="login-aside hidden flex-col justify-between border-r border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/35 p-8 lg:flex">
+      <div className="login-shell grid w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-700/65 bg-slate-900/75 shadow-[0_28px_80px_-16px_rgba(2,6,23,0.9)] ring-1 ring-inset ring-white/10 backdrop-blur-xl lg:grid-cols-[1.05fr_1fr]">
+        {/* Institutional Brand & Capability Panel (Slightly clearer glass window over skyline) */}
+        <aside className="login-aside hidden flex-col justify-between border-r border-slate-700/55 bg-gradient-to-br from-slate-950/70 via-slate-900/55 to-sky-950/45 p-8 lg:flex">
           <div>
             <div className="inline-flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-2xl border border-brand-500/35 bg-brand-500/15 text-brand-300 shadow-xs">
+              <div className="flex size-11 items-center justify-center rounded-2xl border border-brand-400/35 bg-brand-500/15 text-brand-300 shadow-xs backdrop-blur-xs">
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 24 24"
@@ -107,20 +173,20 @@ export default function LoginPage() {
                 <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-300">
                   MPK Workspace
                 </p>
-                <p className="text-sm font-semibold text-slate-200">Mutasi Pejabat</p>
+                <p className="text-sm font-semibold text-slate-100">Mutasi Pejabat</p>
               </div>
             </div>
 
-            <h2 className="mt-8 text-2xl font-bold leading-snug tracking-tight">
+            <h2 className="mt-8 text-2xl font-bold leading-snug tracking-tight text-white">
               Pusat Pengelolaan Data &amp; Administrasi Mutasi Pejabat
             </h2>
-            <p className="mt-3 text-sm leading-6 text-slate-400">
+            <p className="mt-3 text-sm leading-6 text-slate-300/90">
               Kelola analisis pegawai, penyusunan agenda pelantikan, dan pembuatan dokumen nota dinas dalam satu ruang kerja terintegrasi.
             </p>
 
-            <ul className="mt-7 space-y-3.5 text-xs text-slate-300">
+            <ul className="mt-7 space-y-3.5 text-xs text-slate-200/90">
               <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-brand-500/30 bg-brand-500/15 text-brand-300">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-brand-400/35 bg-brand-500/20 text-brand-300">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="size-3">
                     <path d="m5 12 4 4L19 6" />
                   </svg>
@@ -128,7 +194,7 @@ export default function LoginPage() {
                 <span>Simpan riwayat agenda dan konfigurasi pilihan pegawai per akun pembuat.</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-brand-500/30 bg-brand-500/15 text-brand-300">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-brand-400/35 bg-brand-500/20 text-brand-300">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="size-3">
                     <path d="m5 12 4 4L19 6" />
                   </svg>
@@ -136,7 +202,7 @@ export default function LoginPage() {
                 <span>Akses berjenjang untuk mode Guest, User (level 1), dan Admin.</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-brand-500/30 bg-brand-500/15 text-brand-300">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-brand-400/35 bg-brand-500/20 text-brand-300">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="size-3">
                     <path d="m5 12 4 4L19 6" />
                   </svg>
@@ -146,13 +212,13 @@ export default function LoginPage() {
             </ul>
           </div>
 
-          <div className="rounded-2xl border border-slate-800/90 bg-slate-950/45 px-4 py-3 text-xs text-slate-400">
-            Gunakan akun terdaftar untuk menyimpan perubahan, atau masuk sebagai <span className="font-semibold text-slate-200">Guest</span> untuk akses baca cepat.
+          <div className="rounded-2xl border border-slate-700/60 bg-slate-950/55 px-4 py-3 text-xs text-slate-300 backdrop-blur-xs">
+            Gunakan akun terdaftar untuk menyimpan perubahan, atau masuk sebagai <span className="font-semibold text-white">Guest</span> untuk akses baca cepat.
           </div>
         </aside>
 
-        {/* Authentication Form Section */}
-        <section className="p-6 sm:p-8">
+        {/* Authentication Form Section (Higher surface contrast for crisp inputs) */}
+        <section className="bg-slate-950/35 p-6 sm:p-8">
           <div className="lg:hidden">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-300">
               MPK Workspace Mutasi Pejabat
@@ -163,7 +229,7 @@ export default function LoginPage() {
           <div
             role="tablist"
             aria-label="Mode autentikasi"
-            className="login-tabs mt-1 grid grid-cols-2 rounded-xl border border-slate-800 bg-slate-950/70 p-1 lg:mt-0"
+            className="login-tabs mt-1 grid grid-cols-2 rounded-xl border border-slate-700/70 bg-slate-950/75 p-1 lg:mt-0"
           >
             <button
               type="button"
@@ -172,7 +238,7 @@ export default function LoginPage() {
               onClick={() => switchMode(false)}
               className={`rounded-lg py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
                 !isRegistering
-                  ? 'login-tab-active bg-slate-800 text-white shadow-xs'
+                  ? 'login-tab-active bg-slate-800/95 text-white shadow-xs'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -185,7 +251,7 @@ export default function LoginPage() {
               onClick={() => switchMode(true)}
               className={`rounded-lg py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
                 isRegistering
-                  ? 'login-tab-active bg-slate-800 text-white shadow-xs'
+                  ? 'login-tab-active bg-slate-800/95 text-white shadow-xs'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -197,7 +263,7 @@ export default function LoginPage() {
             <h1 className="text-2xl font-bold tracking-tight">
               {isRegistering ? 'Buat akun User' : 'Masuk ke Workspace'}
             </h1>
-            <p className="mt-1.5 text-sm leading-6 text-slate-400">
+            <p className="mt-1.5 text-sm leading-6 text-slate-300/85">
               {isRegistering
                 ? 'Akun baru langsung mendapat akses User (level 1).'
                 : 'Masuk dengan kredensial akun Anda atau lanjut sebagai Guest.'}
@@ -207,7 +273,7 @@ export default function LoginPage() {
           {alertMessage && (
             <div
               role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-3 text-sm text-rose-200"
+              className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-3 text-sm text-rose-200 backdrop-blur-xs"
             >
               <svg
                 aria-hidden="true"
@@ -227,10 +293,10 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={(event) => void submit(event)} className="mt-5 space-y-4">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
               User
               <div className="relative mt-1.5">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
                     <circle cx="12" cy="8" r="4" />
                     <path d="M5 20a7 7 0 0 1 14 0" />
@@ -246,16 +312,16 @@ export default function LoginPage() {
                   placeholder="Masukkan username"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
-                  className="input pl-9 normal-case"
+                  className="input bg-slate-950/70 pl-9 normal-case"
                 />
               </div>
             </label>
 
             {isRegistering && (
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
                 Nama
                 <div className="relative mt-1.5">
-                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
                       <rect x="3" y="4" width="18" height="16" rx="2" />
                       <path d="M7 9h6M7 13h10M7 17h4" />
@@ -268,16 +334,16 @@ export default function LoginPage() {
                     placeholder="Nama lengkap"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    className="input pl-9 normal-case"
+                    className="input bg-slate-950/70 pl-9 normal-case"
                   />
                 </div>
               </label>
             )}
 
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
               Password
               <div className="relative mt-1.5">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
                     <rect x="4" y="11" width="16" height="9" rx="2" />
                     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
@@ -292,7 +358,7 @@ export default function LoginPage() {
                   placeholder="Masukkan password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  className="input pl-9 pr-10 normal-case"
+                  className="input bg-slate-950/70 pl-9 pr-10 normal-case"
                 />
                 <button
                   type="button"
@@ -322,7 +388,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="btn-primary w-full justify-center py-2.5 text-sm font-semibold shadow-sm"
+              className="btn-primary w-full justify-center py-2.5 text-sm font-semibold shadow-md shadow-sky-950/50"
             >
               {isSubmitting ? 'Memproses…' : isRegistering ? 'Daftar sebagai User' : 'Masuk'}
             </button>
@@ -331,11 +397,11 @@ export default function LoginPage() {
           {!isRegistering && (
             <>
               <div className="my-4 flex items-center gap-3">
-                <span className="login-divider-line h-px flex-1 bg-slate-800" />
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                <span className="login-divider-line h-px flex-1 bg-slate-700/75" />
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
                   atau
                 </span>
-                <span className="login-divider-line h-px flex-1 bg-slate-800" />
+                <span className="login-divider-line h-px flex-1 bg-slate-700/75" />
               </div>
 
               <button
@@ -344,14 +410,14 @@ export default function LoginPage() {
                   continueAsGuest();
                   navigate('/', { replace: true });
                 }}
-                className="btn-secondary w-full justify-center py-2.5 text-sm font-medium"
+                className="btn-secondary w-full justify-center bg-slate-900/75 py-2.5 text-sm font-medium backdrop-blur-xs"
               >
                 Lanjut sebagai Guest
               </button>
             </>
           )}
 
-          <p className="mt-6 text-center text-sm text-slate-400">
+          <p className="mt-6 text-center text-sm text-slate-300/85">
             {isRegistering ? 'Sudah punya akun?' : 'Belum punya akun?'}{' '}
             <button
               type="button"

@@ -175,6 +175,8 @@ UNIT_EXPORT_HEADERS = (
     "Rata-rata NPK",
     "Rata-rata NHK",
     "Rata-rata NKP Awal",
+    "Rata-rata NKO",
+    "Rata-rata NKP Perhitungan",
     "NKP Perhitungan Sangat Istimewa",
     "Persentase NKP Perhitungan Sangat Istimewa",
     "Hukdis",

@@ -60,7 +60,6 @@ export function UnitMetricCells({
           </span>
         </td>
         <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(unitCorrectionPercentage(metrics))}%</td>
-        <td className="px-3 py-3 font-mono font-semibold tabular-nums text-sky-300">{formatNumber(metrics.average_nkp_akhir)}</td>
         <td className="px-3 py-3 font-mono tabular-nums">
           <span>{numberFormatter.format(metrics.nkp_akhir_sangat_istimewa_count)}</span>
           <span className="ml-1 text-[11px] text-slate-400">
@@ -78,6 +77,8 @@ export function UnitMetricCells({
       <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_npk)}</td>
       <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_nhk)}</td>
       <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_nkp_awal)}</td>
+      <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_nko)}</td>
+      <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_nkp_perhitungan)}</td>
       <td className="px-3 py-3 font-mono tabular-nums">
         <span>{numberFormatter.format(metrics.nkp_perhitungan_sangat_istimewa_count)}</span>
         <span className="ml-1 text-[11px] text-slate-400">
@@ -153,6 +154,8 @@ const UNIT_COMPARISON_LABELS: Record<string, string> = {
   average_npk: 'Rata-rata NPK',
   average_nhk: 'Rata-rata NHK',
   average_nkp_awal: 'Rata-rata NKP awal',
+  average_nko: 'Rata-rata NKO',
+  average_nkp_perhitungan: 'Rata-rata NKP Perhitungan',
   nkp_perhitungan_sangat_istimewa_count: 'NKP perhitungan sangat istimewa · jumlah',
   nkp_perhitungan_sangat_istimewa_percentage: 'NKP perhitungan sangat istimewa · persentase',
   hukdis_count: 'Hukdis · jumlah pegawai',

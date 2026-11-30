@@ -150,6 +150,10 @@ def _make_unit_metrics(
         "average_npk": _average([record.npk for record in records]),
         "average_nhk": _average([record.nhk for record in records]),
         "average_nkp_awal": _average([record.nkp_awal for record in records]),
+        "average_nko": _average([record.nko for record in records]),
+        "average_nkp_perhitungan": _average(
+            [record.nkp_perhitungan for record in records]
+        ),
         "nkp_perhitungan_sangat_istimewa_count": nkp_perhitungan_count,
         "nkp_perhitungan_sangat_istimewa_percentage": _percentage(
             nkp_perhitungan_count,
@@ -188,6 +192,8 @@ def _unit_comparison_values(
         "average_npk",
         "average_nhk",
         "average_nkp_awal",
+        "average_nko",
+        "average_nkp_perhitungan",
         "nkp_perhitungan_sangat_istimewa_count",
         "nkp_perhitungan_sangat_istimewa_percentage",
         "hukdis_count",

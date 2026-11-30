@@ -34,6 +34,7 @@ This note describes the planned scope for Web 1.5.2. Web 1.5.1 remains finalized
 - Do not clear all period caches when only one period or correction revision changes.
 - Measure cold-period, warm-period, and cached-period switching times before claiming an improvement.
 - Added a `Mining PDF SKEP NKP` tab inside Analisis Kinerja with a Coming Soon development view.
+- Added full-view Unit Eselon II columns for Rata-rata NKO and Rata-rata NKP Perhitungan. They are sourced from `nko` and `nkp_perhitungan` respectively and are included in unit comparison dialogs.
 
 ## Validation scope
 

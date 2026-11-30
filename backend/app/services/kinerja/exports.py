@@ -89,6 +89,8 @@ def _unit_export_values(
         metrics["average_npk"],
         metrics["average_nhk"],
         metrics["average_nkp_awal"],
+        metrics["average_nko"],
+        metrics["average_nkp_perhitungan"],
         metrics["nkp_perhitungan_sangat_istimewa_count"],
         metrics["nkp_perhitungan_sangat_istimewa_percentage"],
         metrics["hukdis_count"],

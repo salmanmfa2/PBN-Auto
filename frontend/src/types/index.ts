@@ -567,6 +567,8 @@ export interface PerformanceUnitMetrics {
   average_npk: number | null;
   average_nhk: number | null;
   average_nkp_awal: number | null;
+  average_nko: number | null;
+  average_nkp_perhitungan: number | null;
   nkp_perhitungan_sangat_istimewa_count: number;
   nkp_perhitungan_sangat_istimewa_percentage: number;
   hukdis_count: number;

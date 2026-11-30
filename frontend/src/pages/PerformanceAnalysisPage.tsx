@@ -76,6 +76,8 @@ type UnitColumnKey =
   | 'averageNpk'
   | 'averageNhk'
   | 'averageNkpAwal'
+  | 'averageNko'
+  | 'averageNkpPerhitungan'
   | 'nkpAwalExceptional'
   | 'hukdis'
   | 'dampakPelanggaran'
@@ -115,6 +117,8 @@ const UNIT_COLUMN_DEFINITIONS: UnitColumnDefinition[] = [
   { key: 'averageNpk', label: 'Rata-rata NPK', minWidth: 100, lite: true, expansionWeight: 0.05, sortValue: (metrics) => metrics.average_npk },
   { key: 'averageNhk', label: 'Rata-rata NHK', minWidth: 100, lite: false, expansionWeight: 0.05, sortValue: (metrics) => metrics.average_nhk },
   { key: 'averageNkpAwal', label: 'Rata-rata NKP Awal', minWidth: 120, lite: false, sortValue: (metrics) => metrics.average_nkp_awal },
+  { key: 'averageNko', label: 'Rata-rata NKO', minWidth: 120, lite: false, sortValue: (metrics) => metrics.average_nko },
+  { key: 'averageNkpPerhitungan', label: 'Rata-rata NKP Perhitungan', minWidth: 150, lite: false, sortValue: (metrics) => metrics.average_nkp_perhitungan },
   { key: 'nkpAwalExceptional', label: 'NKP Perhitungan Sangat Istimewa', minWidth: 190, lite: false, sortValue: (metrics) => metrics.nkp_perhitungan_sangat_istimewa_count },
   { key: 'hukdis', label: 'Hukdis', minWidth: 80, lite: false, sortValue: (metrics) => metrics.hukdis_count },
   { key: 'dampakPelanggaran', label: 'Dampak Pelanggaran', minWidth: 145, lite: false, sortValue: (metrics) => metrics.dampak_pelanggaran_count },
@@ -124,7 +128,7 @@ const UNIT_COLUMN_DEFINITIONS: UnitColumnDefinition[] = [
   { key: 'averageCorrection', label: 'Rata-rata Koreksi', minWidth: 120, lite: false, sortValue: (metrics) => metrics.correction.average },
   { key: 'maximumCorrection', label: 'Maks. Koreksi', minWidth: 100, lite: false, sortValue: (metrics) => metrics.correction.maximum },
   { key: 'minimumCorrection', label: 'Min. Koreksi', minWidth: 100, lite: false, sortValue: (metrics) => metrics.correction.minimum },
-  { key: 'averageNkpAkhir', label: 'Rata-rata NKP Akhir', minWidth: 140, lite: true, expansionWeight: 0.1, sortValue: (metrics) => metrics.average_nkp_akhir },
+  { key: 'averageNkpAkhir', label: 'Rata-rata NKP Akhir', minWidth: 140, lite: false, expansionWeight: 0.1, sortValue: (metrics) => metrics.average_nkp_akhir },
   { key: 'nkpAkhirExceptional', label: 'NKP Akhir Sangat Istimewa', minWidth: 180, lite: true, expansionWeight: 0.1, sortValue: (metrics) => metrics.nkp_akhir_sangat_istimewa_count },
   { key: 'statusGap', label: 'Gap Status', minWidth: 90, lite: true, sortValue: (metrics) => metrics.status_gap_count },
   { key: 'compare', label: 'Bandingkan', minWidth: 90, lite: true, expansionWeight: 0.05 },
@@ -237,6 +241,8 @@ const DEFAULT_UNIT_COLUMN_WIDTHS: UnitColumnWidths = {
   averageNpk: 100,
   averageNhk: 100,
   averageNkpAwal: 130,
+  averageNko: 120,
+  averageNkpPerhitungan: 150,
   nkpAwalExceptional: 190,
   hukdis: 80,
   dampakPelanggaran: 145,

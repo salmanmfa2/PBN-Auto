@@ -9,6 +9,8 @@ export type UnitSortKey =
   | 'averageNpk'
   | 'averageNhk'
   | 'averageNkpAwal'
+  | 'averageNko'
+  | 'averageNkpPerhitungan'
   | 'nkpAwalExceptional'
   | 'hukdis'
   | 'dampakPelanggaran'
@@ -45,6 +47,8 @@ export function unitSortValue(
     case 'averageNpk': return metrics.average_npk;
     case 'averageNhk': return metrics.average_nhk;
     case 'averageNkpAwal': return metrics.average_nkp_awal;
+    case 'averageNko': return metrics.average_nko;
+    case 'averageNkpPerhitungan': return metrics.average_nkp_perhitungan;
     case 'nkpAwalExceptional': return metrics.nkp_perhitungan_sangat_istimewa_count;
     case 'hukdis': return metrics.hukdis_count;
     case 'dampakPelanggaran': return metrics.dampak_pelanggaran_count;
