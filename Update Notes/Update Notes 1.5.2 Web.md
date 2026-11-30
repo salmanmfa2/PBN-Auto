@@ -12,6 +12,15 @@ This note describes the planned scope for Web 1.5.2. Web 1.5.1 remains finalized
 - Replace existing data for the same year and quarter only after confirmation.
 - Map legacy source alias `II.B` to reference label `II.A` (`eselon_id = 2`) where the source data requires it.
 
+## Summary PDF by Groq
+
+- Added `Summary PDF by Groq` to both landing-page layouts.
+- Users can upload PDF files up to 25 MB and 300 pages.
+- The backend extracts selectable text and sends it to Groq with a configurable summary instruction.
+- Long PDFs are divided into text chunks, summarized separately, then combined into one Markdown summary.
+- The UI displays, copies, or downloads the generated Markdown summary.
+- Image-only/scanned PDFs are not OCR-processed and return a clear extraction error.
+
 ## Analisis Kinerja module performance improvement
 
 - Reduce period-switch latency by caching dashboard snapshots per period.
@@ -24,6 +33,7 @@ This note describes the planned scope for Web 1.5.2. Web 1.5.1 remains finalized
 - Preload adjacent periods only after the active period has loaded, if profiling confirms that the background work is safe.
 - Do not clear all period caches when only one period or correction revision changes.
 - Measure cold-period, warm-period, and cached-period switching times before claiming an improvement.
+- Added a `Mining PDF SKEP NKP` tab inside Analisis Kinerja with a Coming Soon development view.
 
 ## Validation scope
 

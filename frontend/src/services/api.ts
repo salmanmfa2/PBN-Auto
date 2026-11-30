@@ -63,6 +63,7 @@ import type {
   LandingUiName,
   ChatMessage,
   ChatResponse,
+  PdfSummaryResponse,
   FeedbackSubmitPayload,
   UserFeedback,
   PelantikanAgenda,
@@ -1069,6 +1070,28 @@ export async function checkPerformanceCorrections(
 export async function sendChatMessage(messages: ChatMessage[]): Promise<ChatResponse> {
   try {
     const { data } = await api.post<ChatResponse>('/chat', { messages });
+    return data;
+  } catch (error) {
+    if (axios.isAxiosError<{ detail?: string }>(error) && error.response) {
+      throw new Error(error.response.data.detail ?? error.message);
+    }
+    throw error;
+  }
+}
+
+export async function summarizePdf(
+  file: File,
+  instruction: string,
+): Promise<PdfSummaryResponse> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('instruction', instruction);
+  try {
+    const { data } = await api.post<PdfSummaryResponse>(
+      '/pdf-summary/summarize',
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
     return data;
   } catch (error) {
     if (axios.isAxiosError<{ detail?: string }>(error) && error.response) {

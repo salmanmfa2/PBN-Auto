@@ -56,6 +56,8 @@ const PATCH_NOTES = [
       'Analisis Kinerja module performance improvement direncanakan melalui snapshot per periode, lazy loading tab Daftar Pegawai, paging/filter SQL untuk daftar pegawai, revalidasi dashboard cache, dan invalidasi berbasis revisi.',
       'Perubahan koreksi atau penyesuaian data hanya memperbarui periode terkait dan perbandingan periode yang bergantung, tanpa menghapus cache periode lain.',
       'Peningkatan kinerja akan diukur terhadap baseline; angka dan klaim kecepatan belum diumumkan sebelum pengujian selesai.',
+      'Tab Mining PDF SKEP NKP ditambahkan pada Analisis Kinerja sebagai tampilan Coming Soon.',
+      'Summary PDF by Groq ditambahkan sebagai modul operasional untuk mengekstrak teks PDF, merangkum melalui Groq, menyalin, atau mengunduh ringkasan Markdown.',
     ],
   },
   {

@@ -53,6 +53,7 @@ const PERFORMANCE_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'units', label: 'Unit Eselon II' },
   { id: 'employees', label: 'Daftar Pegawai' },
+  { id: 'mining-skep-nkp', label: 'Mining PDF SKEP NKP' },
 ] as const;
 const PERFORMANCE_EMPLOYEE_SOURCES: {
   value: PerformanceEmployeeSource;
@@ -603,7 +604,7 @@ export default function PerformanceAnalysisPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'units' | 'employees'
+    'overview' | 'units' | 'employees' | 'mining-skep-nkp'
   >(
     () => savedViewState?.activeTab ?? 'overview',
   );
@@ -2840,10 +2841,15 @@ export default function PerformanceAnalysisPage() {
                     <rect x="3" y="4" width="18" height="16" rx="2" />
                     <path d="M3 9h18M9 9v11m6-11v11" />
                   </>
-                ) : (
+                ) : tab.id === 'employees' ? (
                   <>
                     <circle cx="9" cy="8" r="3" />
                     <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6m2-9a3 3 0 1 0 0-6m1 9c2.2.6 3.8 2.6 4 5" />
+                  </>
+                ) : (
+                  <>
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <path d="M14 2v6h6M8 13h8M8 17h5" />
                   </>
                 )}
               </svg>
@@ -3919,6 +3925,43 @@ export default function PerformanceAnalysisPage() {
                 </div>
               </>
             )}
+          </section>
+        )}
+
+        {/* MINING PDF SKEP NKP TAB */}
+        {activeTab === 'mining-skep-nkp' && (
+          <section
+            id="performance-panel-mining-skep-nkp"
+            role="tabpanel"
+            aria-labelledby="performance-tab-mining-skep-nkp"
+            className="perf-panel flex min-h-[420px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/75 p-6"
+          >
+            <div className="max-w-lg text-center">
+              <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border border-sky-500/30 bg-sky-500/10 text-sky-300">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-8"
+                >
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6M8 13h8M8 17h5" />
+                </svg>
+              </div>
+              <span className="mt-5 inline-flex rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">
+                Coming Soon
+              </span>
+              <h2 className="mt-4 text-xl font-bold text-slate-100">
+                Mining PDF SKEP NKP
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-400">
+                Modul penambangan dan ekstraksi data dari PDF SKEP NKP sedang dalam pengembangan.
+              </p>
+            </div>
           </section>
         )}
       </div>

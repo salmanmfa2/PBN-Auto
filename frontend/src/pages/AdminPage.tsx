@@ -58,6 +58,7 @@ const menuAccessLabels: Record<MenuAccessKey, string> = {
   'nd-undangan': 'Generate ND Undangan Pelantikan',
   'progress-bahan': 'Bahan Pendukung MPK',
   'simulasi-mutasi': 'Simulasi Mutasi',
+  'summary-pdf-groq': 'Summary PDF by Groq',
   admin: 'Admin',
 };
 

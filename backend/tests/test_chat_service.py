@@ -61,6 +61,7 @@ class ChatServiceTests(unittest.TestCase):
         self.assertNotIn("upload Excel adjustments", system_prompt)
         self.assertNotIn("does not retain previous quarters", system_prompt)
         self.assertIn("Bahan Pendukung MPK and Simulasi Mutasi remain web placeholder", system_prompt)
+        self.assertIn("Summary PDF by Groq is an", system_prompt)
         self.assertIn("Desktop navigation has only PBN Analytics and Insight Hub", system_prompt)
         self.assertIn(
             "Web access levels are Guest (0), User (1), Special User (2), Super Admin (3), and God User (4)",

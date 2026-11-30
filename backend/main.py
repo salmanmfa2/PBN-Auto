@@ -26,6 +26,7 @@ from app.api import (
     pelantikan_agenda,
     performance_kinerja,
     plt_plh,
+    pdf_summary,
     stored_datasets,
     upload,
 )
@@ -110,6 +111,7 @@ app.include_router(pelantikan_agenda.router)
 app.include_router(performance_kinerja.router)
 app.include_router(plt_plh.router)
 app.include_router(stored_datasets.router)
+app.include_router(pdf_summary.router)
 
 
 @app.get("/health", tags=["health"])

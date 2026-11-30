@@ -19,6 +19,7 @@ DEFAULT_MENU_ACCESS_POLICIES: tuple[tuple[str, int, int], ...] = (
     ("nd-undangan", 1, 1),
     ("progress-bahan", 0, 3),
     ("simulasi-mutasi", 0, 3),
+    ("summary-pdf-groq", 1, 1),
     ("admin", 3, 3),
 )
 MENU_KEYS = tuple(item[0] for item in DEFAULT_MENU_ACCESS_POLICIES)

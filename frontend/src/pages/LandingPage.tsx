@@ -130,6 +130,15 @@ const features: Feature[] = [
     placeholder: true,
   },
   {
+    key: 'summary-pdf-groq',
+    title: 'Summary PDF by Groq',
+    subtitle: 'Ringkas dokumen PDF menjadi analisis terstruktur dengan bantuan Groq',
+    group: 'Operasional',
+    status: 'ready',
+    icon: 'document',
+    path: '/summary-pdf-groq',
+  },
+  {
     key: 'admin',
     title: 'Admin',
     subtitle: 'Pengelolaan akun pengguna, hak akses menu, dan pemeliharaan basis data',

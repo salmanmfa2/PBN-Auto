@@ -12,6 +12,7 @@ import PerformanceAnalysisPage from './pages/PerformanceAnalysisPage';
 import MutationAnalysisPage from './pages/MutationAnalysisPage';
 import PltPlhManagementPage from './pages/PltPlhManagementPage';
 import FragmentPetikanPage from './pages/FragmentPetikanPage';
+import PdfSummaryPage from './pages/PdfSummaryPage';
 import { AppToolbar } from './components/AppToolbar';
 import { ChatWidget } from './components/ChatWidget';
 import { FeedbackWidget } from './components/FeedbackWidget';
@@ -182,6 +183,9 @@ function AppRoutes() {
           </Route>
           <Route element={<RequireMenuView menuKey="fragment-petikan" />}>
             <Route path="/fragment-petikan" element={<FragmentPetikanPage />} />
+          </Route>
+          <Route element={<RequireMenuView menuKey="summary-pdf-groq" />}>
+            <Route path="/summary-pdf-groq" element={<PdfSummaryPage />} />
           </Route>
           <Route element={<RequireMenuView menuKey="admin" />}>
             <Route path="/admin" element={<AdminPage />} />

@@ -15,6 +15,7 @@ FeedbackMenu = Literal[
     "Generate ND Undangan Pelantikan",
     "Bahan Pendukung MPK",
     "Simulasi Mutasi",
+    "Summary PDF by Groq",
     "Admin",
 ]
 

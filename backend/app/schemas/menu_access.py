@@ -14,6 +14,7 @@ MenuKey = Literal[
     "nd-undangan",
     "progress-bahan",
     "simulasi-mutasi",
+    "summary-pdf-groq",
     "admin",
 ]
 

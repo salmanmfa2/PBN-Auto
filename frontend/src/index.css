@@ -40,6 +40,33 @@
   .chat-markdown th,
   .chat-markdown td { border: 1px solid #475569; padding: 0.3rem 0.45rem; text-align: left; vertical-align: top; }
   .chat-markdown th { background: #334155; font-weight: 600; }
+
+  /* PDF summary: readable Markdown hierarchy */
+  .pdf-summary-markdown {
+    font-size: 0.94rem;
+    line-height: 1.68;
+    color: #cbd5e1;
+  }
+  .pdf-summary-markdown h1,
+  .pdf-summary-markdown h2,
+  .pdf-summary-markdown h3,
+  .pdf-summary-markdown h4 {
+    color: #f1f5f9;
+  }
+  .pdf-summary-markdown h1 { font-size: 1.35rem; }
+  .pdf-summary-markdown h2 {
+    margin-top: 1.25rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid #334155;
+    font-size: 1.12rem;
+  }
+  .pdf-summary-markdown h3 { margin-top: 1rem; font-size: 1rem; }
+  .pdf-summary-markdown h4 { font-size: 0.94rem; }
+  .pdf-summary-markdown p,
+  .pdf-summary-markdown li { overflow-wrap: anywhere; }
+  .pdf-summary-markdown strong { color: #f8fafc; }
+  .pdf-summary-markdown table { margin: 0; font-size: 0.84rem; }
+  .pdf-summary-markdown hr { border-color: #334155; }
   body {
     background-color: #0f172a;
     color: #f1f5f9;
@@ -735,6 +762,22 @@ html[data-theme="light"] .chat-markdown th {
 html[data-theme="light"] .chat-markdown th,
 html[data-theme="light"] .chat-markdown td {
   border-color: #cbd5e1;
+}
+
+html[data-theme="light"] .pdf-summary-markdown {
+  color: #334155;
+}
+
+html[data-theme="light"] .pdf-summary-markdown h1,
+html[data-theme="light"] .pdf-summary-markdown h2,
+html[data-theme="light"] .pdf-summary-markdown h3,
+html[data-theme="light"] .pdf-summary-markdown h4,
+html[data-theme="light"] .pdf-summary-markdown strong {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .pdf-summary-markdown h2 {
+  border-bottom-color: #cbd5e1;
 }
 
 /* ============================================================

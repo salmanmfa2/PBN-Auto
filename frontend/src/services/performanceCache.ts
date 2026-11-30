@@ -12,7 +12,7 @@ interface CacheEntry {
 }
 
 export interface PerformanceRecordsViewState {
-  activeTab: 'overview' | 'units' | 'employees';
+  activeTab: 'overview' | 'units' | 'employees' | 'mining-skep-nkp';
   isRecordsLiteView: boolean;
   recordPage: number;
   recordSearch: string;
@@ -214,6 +214,7 @@ export function readPerformanceRecordsViewState(
     const direction = state.recordSortDirection === 'desc' ? 'desc' : 'asc';
     const activeTab = state.activeTab === 'units'
       || state.activeTab === 'employees'
+      || state.activeTab === 'mining-skep-nkp'
       ? state.activeTab
       : 'overview';
     return {

@@ -83,6 +83,7 @@ export type MenuAccessKey =
   | 'nd-undangan'
   | 'progress-bahan'
   | 'simulasi-mutasi'
+  | 'summary-pdf-groq'
   | 'admin';
 
 export interface MenuAccessPolicy {
@@ -283,6 +284,14 @@ export interface ChatResponse {
   message: string;
 }
 
+export interface PdfSummaryResponse {
+  filename: string;
+  page_count: number;
+  extracted_char_count: number;
+  chunk_count: number;
+  summary: string;
+}
+
 export const FEEDBACK_MENU_OPTIONS = [
   'Overall',
   'PBN Analytics',
@@ -294,6 +303,7 @@ export const FEEDBACK_MENU_OPTIONS = [
   'Generate ND Undangan Pelantikan',
   'Bahan Pendukung MPK',
   'Simulasi Mutasi',
+  'Summary PDF by Groq',
   'Admin',
 ] as const;
 

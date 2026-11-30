@@ -322,6 +322,6 @@ npm run build              # TypeScript check + Vite build to dist/
 - **Web 1.4.0:** Includes all 1.3.0 web features plus the current Generate ND workflow and improvements, multi-quarter Analisis Kinerja history/comparisons/cache, and the related dashboard controls documented above.
 - **Data boundaries:** uploaded cleaning datasets remain in-memory and are cleared on backend restart; performance periods, agendas, monitoring records, accounts, feedback, and legacy PBN/employee reference tables use the configured MySQL/MariaDB database.
 - **Legacy database uploads:** God Users can create `fetch_pbnopen_q#_YYYY` and `dt_employee_q#_YYYY` pairs from CSV/XLS/XLSX uploads. The source and employee tables are validated and synchronized together, and legacy employee sources are discovered dynamically by Analisis Kinerja.
-- **Web-only placeholders:** Bahan Pendukung MPK and Simulasi Mutasi do not yet implement their named workflows.
+- **Web-only placeholders:** Bahan Pendukung MPK and Simulasi Mutasi do not yet implement their named workflows. Summary PDF by Groq is implemented for selectable-text PDF uploads and Groq Markdown summaries.
 - **Version 2.0 milestone:** Make the remaining placeholder workflows functional after requirements are defined. Do not treat 2.0 as already implemented.
 - **Desktop:** Only PBN Analytics and Insight Hub are main navigation menus; there is no desktop login, Admin workflow, or web-only placeholder menu.
