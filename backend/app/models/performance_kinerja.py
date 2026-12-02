@@ -17,6 +17,12 @@ class PerformanceKinerjaDataset(Base):
     period: Mapped[str] = mapped_column(String(7), nullable=False)
     row_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    employee_source: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+        default="fetch_pbnopen",
+        server_default="fetch_pbnopen",
+    )
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -24,6 +30,8 @@ class PerformanceKinerjaDataset(Base):
     )
     uploaded_by_user: Mapped[str] = mapped_column(String(80), nullable=False)
     uploaded_by_name: Mapped[str] = mapped_column(String(200), nullable=False)
+
+
 class PerformanceKinerjaRecord(Base):
     __tablename__ = "performance_kinerja_records"
 
@@ -81,10 +89,44 @@ class PerformanceKinerjaRecord(Base):
         default="Tidak tersedia",
         server_default="Tidak tersedia",
     )
+    formula_used: Mapped[str] = mapped_column(
+        String(5),
+        nullable=False,
+        default="90:10",
+        server_default="90:10",
+    )
     nkp_akhir: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), nullable=True)
     rating_hasil_kerja: Mapped[str | None] = mapped_column(Text, nullable=True)
     rating_perilaku_kerja: Mapped[str | None] = mapped_column(Text, nullable=True)
     predikat_kinerja: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class PerformanceKinerjaRecordAudit(Base):
+    __tablename__ = "performance_kinerja_record_audits"
+    __table_args__ = (
+        Index(
+            "ix_performance_record_audit_period_nip_id",
+            "period",
+            "nip",
+            "id",
+        ),
+        Index("ix_performance_record_audit_changed_at", "changed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    period: Mapped[str] = mapped_column(String(7), nullable=False)
+    nip: Mapped[str] = mapped_column(String(18), nullable=False)
+    old_nip: Mapped[str | None] = mapped_column(String(18), nullable=True)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    changes_json: Mapped[str] = mapped_column(Text, nullable=False)
+    changed_by_user: Mapped[str] = mapped_column(String(80), nullable=False)
+    changed_by_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
 
 
 class PerformanceCorrectionEditLog(Base):

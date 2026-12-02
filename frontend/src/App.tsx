@@ -13,6 +13,7 @@ import MutationAnalysisPage from './pages/MutationAnalysisPage';
 import PltPlhManagementPage from './pages/PltPlhManagementPage';
 import FragmentPetikanPage from './pages/FragmentPetikanPage';
 import PdfSummaryPage from './pages/PdfSummaryPage';
+import MpkDocumentPage from './pages/MpkDocumentPage';
 import { AppToolbar } from './components/AppToolbar';
 import { ChatWidget } from './components/ChatWidget';
 import { FeedbackWidget } from './components/FeedbackWidget';
@@ -186,6 +187,9 @@ function AppRoutes() {
           </Route>
           <Route element={<RequireMenuView menuKey="summary-pdf-groq" />}>
             <Route path="/summary-pdf-groq" element={<PdfSummaryPage />} />
+          </Route>
+          <Route element={<RequireMenuView menuKey="progress-bahan" />}>
+            <Route path="/bahan-pendukung-mpk" element={<MpkDocumentPage />} />
           </Route>
           <Route element={<RequireMenuView menuKey="admin" />}>
             <Route path="/admin" element={<AdminPage />} />

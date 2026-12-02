@@ -172,9 +172,33 @@ def _last_day(year: int, month: int) -> int:
     return (date(year, month + 1, 1) - timedelta(days=1)).day
 
 
-def _count_nearing_retirement(source: pd.DataFrame, today: date) -> int:
-    if "Tanggal Lahir" not in source.columns:
-        return 0
+def _format_age_years_months(birth_date: date, today: date) -> str:
+    if today < birth_date:
+        return "0 Y 0 M"
+    years = today.year - birth_date.year
+    months = today.month - birth_date.month
+    if today.day < birth_date.day:
+        months -= 1
+    if months < 0:
+        years -= 1
+        months += 12
+    return f"{years} Y {months} M"
+
+
+def _iter_nearing_retirement_rows(
+    source: pd.DataFrame,
+    today: date,
+) -> list[tuple[pd.Series, date, date]]:
+    birth_date_column = next(
+        (
+            column
+            for column in source.columns
+            if _normalize_column_name(column) == "tanggallahir"
+        ),
+        None,
+    )
+    if birth_date_column is None:
+        return []
     eselon_id_column = next(
         (
             column
@@ -192,11 +216,11 @@ def _count_nearing_retirement(source: pd.DataFrame, today: date) -> int:
         None,
     )
     if eselon_id_column is None and eselon_label_column is None:
-        return 0
+        return []
     three_month_end = _add_months(today, 3)
-    count = 0
+    matches: list[tuple[pd.Series, date, date]] = []
     for _, row in source.iterrows():
-        birth_date = _parse_birth_date(row["Tanggal Lahir"])
+        birth_date = _parse_birth_date(row[birth_date_column])
         if birth_date is None:
             continue
         eselon_id = 0
@@ -213,8 +237,12 @@ def _count_nearing_retirement(source: pd.DataFrame, today: date) -> int:
         retirement_age = 60 if eselon_id in RETIREMENT_60_ESELON_IDS else 58
         retirement_date = _add_months(birth_date, retirement_age * 12)
         if today < retirement_date <= three_month_end:
-            count += 1
-    return count
+            matches.append((row, birth_date, retirement_date))
+    return matches
+
+
+def _count_nearing_retirement(source: pd.DataFrame, today: date) -> int:
+    return len(_iter_nearing_retirement_rows(source, today))
 
 
 def _distribution(values: list[str], total: int) -> list[dict[str, Any]]:
@@ -538,3 +566,58 @@ def _build_dashboard_people_result(
             person[output_name] = None if value is None or pd.isna(value) else str(value)
         people.append(person)
     return {"dataset_id": dataset_id, "sheet_name": sheet_name, "people": people}
+
+
+RETIREMENT_COLUMN_ALIASES = {
+    "nip": ("nip",),
+    "nama_gelar": ("nama gelar", "nama", "nama/nip", "nama lengkap"),
+    "unit_eselon_ii": ("unit eselon ii",),
+    "jabatan": ("jabatan", "jabatan saat ini", "jabatan lama"),
+}
+
+
+def _row_text(row: pd.Series, column_name: str | None) -> str | None:
+    if column_name is None:
+        return None
+    value = row[column_name]
+    if value is None or pd.isna(value):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def get_pbnopen_retirement_people(
+    filters: PbnDashboardFilters,
+    today: date | None = None,
+) -> dict[str, Any]:
+    effective_today = today or date.today()
+    original_source = pbn_dashboard_repository.load_pbnopen_source()
+    data = _filter_dashboard_data(
+        original_source,
+        filters,
+        "fetch_pbnopen",
+        effective_today,
+    )
+    resolved, _ = _resolve_alias_columns(data.source, RETIREMENT_COLUMN_ALIASES)
+    matches = _iter_nearing_retirement_rows(data.source, effective_today)
+    matches.sort(
+        key=lambda item: (
+            item[2],
+            (_row_text(item[0], resolved.get("nama_gelar")) or "").casefold(),
+        )
+    )
+    people = [
+        {
+            "nip": _row_text(row, resolved.get("nip")),
+            "nama_gelar": _row_text(row, resolved.get("nama_gelar")),
+            "unit_eselon_ii": _row_text(row, resolved.get("unit_eselon_ii")),
+            "jabatan": _row_text(row, resolved.get("jabatan")),
+            "age": _format_age_years_months(birth_date, effective_today),
+        }
+        for row, birth_date, _ in matches
+    ]
+    return {
+        "dataset_id": "pbncleaner.fetch_pbnopen",
+        "sheet_name": data.sheet_name,
+        "people": people,
+    }

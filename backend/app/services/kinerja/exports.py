@@ -87,6 +87,8 @@ def _unit_export_values(
         metrics["label"] if unit_iii_label else "",
         metrics["employee_count"],
         metrics["average_npk"],
+        metrics["npk_maksimal_count"],
+        metrics["npk_maksimal_percentage"],
         metrics["average_nhk"],
         metrics["average_nkp_awal"],
         metrics["average_nko"],

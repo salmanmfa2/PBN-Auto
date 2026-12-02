@@ -7,6 +7,7 @@ import type {
   PbnDashboardFilters,
   PbnDashboardPeopleResponse,
   PbnDashboardResponse,
+  PbnDashboardRetirementPerson,
 } from '../types';
 
 interface NumericRange {
@@ -741,6 +742,11 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
   const [people, setPeople] = useState<PbnDashboardPeopleResponse['people']>([]);
   const [isPeopleLoading, setIsPeopleLoading] = useState(false);
   const [peopleError, setPeopleError] = useState<string | null>(null);
+  const [showRetirementPeople, setShowRetirementPeople] = useState(false);
+  const [retirementPeopleSearch, setRetirementPeopleSearch] = useState('');
+  const [retirementPeople, setRetirementPeople] = useState<PbnDashboardRetirementPerson[]>([]);
+  const [isRetirementPeopleLoading, setIsRetirementPeopleLoading] = useState(false);
+  const [retirementPeopleError, setRetirementPeopleError] = useState<string | null>(null);
 
   useEffect(() => {
     setDashboard(null);
@@ -766,16 +772,23 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
     ]);
     setShowPeopleColumnChooser(false);
     setPeople([]);
+    setShowRetirementPeople(false);
+    setRetirementPeopleSearch('');
+    setRetirementPeople([]);
+    setRetirementPeopleError(null);
   }, [datasetId, sheetName]);
 
   useEffect(() => {
-    if (!showPeople) return;
+    if (!showPeople && !showRetirementPeople) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowPeople(false);
+      if (event.key === 'Escape') {
+        setShowPeople(false);
+        setShowRetirementPeople(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showPeople]);
+  }, [showPeople, showRetirementPeople]);
 
   useEffect(() => {
     if (!datasetId) {
@@ -893,6 +906,57 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
     employeeNameSearch,
   ]);
 
+  useEffect(() => {
+    if (!isDatabaseSource || !showRetirementPeople) return;
+
+    let active = true;
+    const filters: PbnDashboardFilters = {
+      name: employeeNameSearch,
+      eselon: selectedEselon,
+      education: selectedEducation,
+      region: selectedRegion,
+      unit: selectedUnit,
+      rumpun: selectedRumpun,
+    };
+    if (ageRange) {
+      filters.age_min = ageRange.min;
+      filters.age_max = ageRange.max;
+    }
+    if (tenureRange) {
+      filters.tenure_min = tenureRange.min;
+      filters.tenure_max = tenureRange.max;
+    }
+
+    setIsRetirementPeopleLoading(true);
+    setRetirementPeopleError(null);
+    void apiClient
+      .getPbnOpenDatabaseRetirementPeople(filters)
+      .then((result) => {
+        if (active) setRetirementPeople(result.people);
+      })
+      .catch((requestError: Error) => {
+        if (active) setRetirementPeopleError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setIsRetirementPeopleLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    isDatabaseSource,
+    showRetirementPeople,
+    ageRange,
+    tenureRange,
+    selectedEselon,
+    selectedEducation,
+    selectedRegion,
+    selectedUnit,
+    selectedRumpun,
+    employeeNameSearch,
+  ]);
+
   const ageBounds = dashboard?.available_filters.age;
   const tenureBounds = dashboard?.available_filters.tenure;
   const effectiveAgeRange = ageRange ?? ageBounds;
@@ -978,6 +1042,44 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
     const link = document.createElement('a');
     link.href = url;
     link.download = `insight-hub-pegawai-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const filteredRetirementPeople = useMemo(() => {
+    const query = retirementPeopleSearch.trim().toLowerCase();
+    if (!query) return retirementPeople;
+    return retirementPeople.filter((person) => (
+      [
+        person.nip,
+        person.nama_gelar,
+        person.unit_eselon_ii,
+        person.jabatan,
+        person.age,
+      ].some((field) => field?.toLowerCase().includes(query))
+    ));
+  }, [retirementPeople, retirementPeopleSearch]);
+
+  const exportRetirementPeopleCsv = () => {
+    if (filteredRetirementPeople.length === 0) return;
+    const headers = ['NIP', 'Nama Gelar', 'UE-II', 'Jabatan', 'Age'];
+    const escapeCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredRetirementPeople.map((person) => [
+      escapeCell(person.nip),
+      escapeCell(person.nama_gelar),
+      escapeCell(person.unit_eselon_ii),
+      escapeCell(person.jabatan),
+      escapeCell(person.age),
+    ].join(','));
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `insight-hub-mendekati-pensiun-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -1397,9 +1499,19 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                         <p className="mt-2 font-mono text-2xl font-bold text-amber-300">
                           {(dashboard?.retirement_count ?? 0).toLocaleString()}
                         </p>
-                        <p className="mt-1 text-xs text-slate-400">
-                          Pensiun dalam 3 bulan
-                        </p>
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                          <span className="text-xs text-slate-400">
+                            Pensiun dalam 3 bulan
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowRetirementPeople(true)}
+                            disabled={(dashboard?.retirement_count ?? 0) === 0}
+                            className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Lihat tabel
+                          </button>
+                        </div>
                       </>
                     ) : (
                       <p className="mt-3 text-xs text-slate-500">
@@ -1679,6 +1791,124 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                     <tr>
                       <td colSpan={visiblePeopleColumns.length} className="px-4 py-10 text-center text-sm text-slate-500">
                         Memuat daftar pegawai…
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Nearing Retirement Table Modal */}
+      {showRetirementPeople && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-6"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowRetirementPeople(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dashboard-retirement-title"
+            className="ih-modal flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+          >
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-6">
+              <div>
+                <h2 id="dashboard-retirement-title" className="text-base font-bold text-slate-100">
+                  Pegawai Mendekati Pensiun
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {isRetirementPeopleLoading
+                    ? 'Memperbarui daftar…'
+                    : `Menampilkan ${filteredRetirementPeople.length.toLocaleString()} dari ${retirementPeople.length.toLocaleString()} pegawai`}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  value={retirementPeopleSearch}
+                  onChange={(event) => setRetirementPeopleSearch(event.target.value)}
+                  placeholder="Cari NIP, nama, UE-II, jabatan…"
+                  aria-label="Cari pegawai mendekati pensiun"
+                  className="input w-60 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={filteredRetirementPeople.length === 0}
+                  onClick={exportRetirementPeopleCsv}
+                  className="btn-secondary !rounded-xl !px-3 !py-1.5 text-xs font-semibold disabled:opacity-40"
+                >
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRetirementPeople(false)}
+                  aria-label="Close retirement table"
+                  className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                >
+                  Tutup
+                </button>
+              </div>
+            </header>
+
+            {retirementPeopleError && (
+              <p role="alert" className="px-4 py-3 text-sm text-rose-300 sm:px-6">
+                Could not load retirement employees: {retirementPeopleError}
+              </p>
+            )}
+
+            <div className="min-h-0 flex-1 overflow-auto">
+              <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+                <thead className="ih-table-head sticky top-0 z-10 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">NIP</th>
+                    <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Nama Gelar</th>
+                    <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">UE-II</th>
+                    <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Jabatan</th>
+                    <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Age</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {filteredRetirementPeople.map((person, index) => (
+                    <tr
+                      key={`${person.nip ?? 'no-nip'}-${person.nama_gelar ?? 'no-name'}-${index}`}
+                      className="transition-colors hover:bg-slate-800/40"
+                    >
+                      <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">
+                        {person.nip ?? '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-medium text-slate-100">
+                        {person.nama_gelar ?? '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-slate-300">
+                        {person.unit_eselon_ii ?? '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-slate-300">
+                        {person.jabatan ?? '—'}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-amber-300">
+                        {person.age}
+                      </td>
+                    </tr>
+                  ))}
+
+                  {!isRetirementPeopleLoading && filteredRetirementPeople.length === 0 && !retirementPeopleError && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">
+                        Tidak ada pegawai mendekati pensiun yang sesuai dengan kriteria pencarian atau filter.
+                      </td>
+                    </tr>
+                  )}
+
+                  {isRetirementPeopleLoading && retirementPeople.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">
+                        Memuat daftar pegawai mendekati pensiun…
                       </td>
                     </tr>
                   )}

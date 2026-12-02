@@ -163,6 +163,17 @@ def get_records(
     }
 
 
+def get_record_filter_options(
+    db: Session,
+    period: str,
+) -> dict[str, list[str]]:
+    dataset = _select_dataset(_performance_datasets(db), period)
+    if dataset is None:
+        return {}
+    cache = _get_dashboard_cache(db, dataset)
+    return cache.record_filter_options
+
+
 WILDCARD_COMPARE_FIELDS = (
     ("nhk", "NHK"),
     ("npk", "NPK"),

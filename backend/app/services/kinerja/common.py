@@ -4,7 +4,7 @@ import re
 from dataclasses import field
 from datetime import timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -46,6 +46,12 @@ MAX_ADJUSTMENT = Decimal("20")
 ZERO = Decimal("0")
 
 MANUAL_CORRECTION_LIMIT = Decimal("5")
+FormulaUsed = Literal["70:30", "90:10", "50:50"]
+FORMULA_WEIGHTS: dict[str, tuple[Decimal, Decimal]] = {
+    "70:30": (Decimal("0.70"), Decimal("0.30")),
+    "90:10": (Decimal("0.90"), Decimal("0.10")),
+    "50:50": (Decimal("0.50"), Decimal("0.50")),
+}
 
 CORRECTION_SCALE = Decimal("0.00000001")
 
@@ -120,6 +126,7 @@ RECORD_FILTER_OPTION_FIELDS = (
     "unit_eselon_iii",
     "unit_eselon_iv",
     "eselon",
+    "formula_used",
     "status_nkp_perhitungan",
     "rating_hasil_kerja_awal",
     "rating_perilaku_kerja_awal",
@@ -158,6 +165,7 @@ RECORD_EXPORT_COLUMNS = (
     ("nilai_dampak_perilaku", "Nilai Dampak Perilaku"),
     ("nilai_koreksi", "Nilai Koreksi"),
     ("nko", "NKO"),
+    ("formula_used", "Formula Used"),
     ("nkp_perhitungan", "NKP Perhitungan"),
     ("status_nkp_perhitungan", "Status NKP Perhitungan"),
     ("nkp_akhir", "NKP Akhir"),
@@ -173,6 +181,8 @@ UNIT_EXPORT_HEADERS = (
     "Unit Eselon IV",
     "Jumlah Pegawai",
     "Rata-rata NPK",
+    "NPK Maksimal",
+    "NPK Maksimal (%)",
     "Rata-rata NHK",
     "Rata-rata NKP Awal",
     "Rata-rata NKO",
@@ -249,6 +259,7 @@ def _dataset_status(dataset: PerformanceKinerjaDataset) -> dict[str, Any]:
         "period": dataset.period,
         "row_count": dataset.row_count,
         "revision": dataset.revision,
+        "employee_source": dataset.employee_source,
         "uploaded_at": uploaded_at,
         "uploaded_by_user": dataset.uploaded_by_user,
         "uploaded_by_name": dataset.uploaded_by_name,
@@ -344,6 +355,7 @@ def calculate_nkp_akhir(
     nilai_hukuman_disiplin: Decimal | None,
     nilai_dampak_pelanggaran_disiplin: Decimal | None,
     nilai_koreksi: Decimal | None,
+    formula_used: str | None = None,
 ) -> Decimal | None:
     if nkp_awal is None or nko is None:
         return None
@@ -353,15 +365,14 @@ def calculate_nkp_akhir(
         - abs(nilai_dampak_pelanggaran_disiplin or ZERO)
         + (nilai_koreksi or ZERO)
     )
-    if adjusted_nkp_awal > nko:
-        return (
-            Decimal("0.70") * adjusted_nkp_awal
-            + Decimal("0.30") * nko
-        )
-    return (
-        Decimal("0.90") * adjusted_nkp_awal
-        + Decimal("0.10") * nko
+    selected_formula = formula_used or (
+        "70:30" if adjusted_nkp_awal > nko else "90:10"
     )
+    weights = FORMULA_WEIGHTS.get(selected_formula)
+    if weights is None:
+        raise ValueError(f"Unsupported Formula Used value: {selected_formula}.")
+    nkp_weight, nko_weight = weights
+    return nkp_weight * adjusted_nkp_awal + nko_weight * nko
 
 def get_status(nkp_akhir: Decimal | None) -> str:
     if nkp_akhir is None:
@@ -385,12 +396,39 @@ def _get_nkp_perhitungan_status(nkp_perhitungan: Decimal | None) -> str:
 def _calculate_nkp_perhitungan(
     nkp_awal: Decimal | None,
     nko: Decimal | None,
+    formula_used: str | None = None,
 ) -> Decimal | None:
     if nkp_awal is None or nko is None:
         return None
-    if nkp_awal >= nko:
-        return Decimal("0.70") * nkp_awal + Decimal("0.30") * nko
-    return Decimal("0.90") * nkp_awal + Decimal("0.10") * nko
+    selected_formula = formula_used or (
+        "70:30" if nkp_awal >= nko else "90:10"
+    )
+    weights = FORMULA_WEIGHTS.get(selected_formula)
+    if weights is None:
+        raise ValueError(f"Unsupported Formula Used value: {selected_formula}.")
+    nkp_weight, nko_weight = weights
+    return nkp_weight * nkp_awal + nko_weight * nko
+
+
+def _default_formula_used(
+    nkp_awal: Decimal | None,
+    nko: Decimal | None,
+    nilai_hukuman_disiplin: Decimal | None,
+    nilai_dampak_pelanggaran_disiplin: Decimal | None,
+    nilai_koreksi: Decimal | None,
+    eselon: str | None = None,
+) -> FormulaUsed:
+    if nkp_awal is None or nko is None:
+        return "90:10"
+    if eselon is not None and eselon.strip().upper() in {"II.A", "III.A"}:
+        return "50:50" if nko < nkp_awal else "90:10"
+    adjusted_nkp_awal = (
+        nkp_awal
+        - abs(nilai_hukuman_disiplin or ZERO)
+        - abs(nilai_dampak_pelanggaran_disiplin or ZERO)
+        + (nilai_koreksi or ZERO)
+    )
+    return "70:30" if adjusted_nkp_awal > nko else "90:10"
 
 def _format_decimal(value: Decimal | None) -> float | None:
     if value is None:

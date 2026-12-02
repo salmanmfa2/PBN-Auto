@@ -35,6 +35,17 @@ def hash_password(password: str) -> str:
     return password_hash.hash(password)
 
 
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        verified, replacement_hash = password_hash.verify_and_update(
+            password,
+            stored_hash,
+        )
+        return verified
+    except (HashVerificationError, UnknownHashError):
+        return False
+
+
 def create_user(
     db: Session,
     username: str,

@@ -54,3 +54,17 @@ class PbnDashboardPeopleResponse(BaseModel):
     dataset_id: str
     sheet_name: str
     people: list[dict[str, str | int | None]]
+
+
+class PbnDashboardRetirementPerson(BaseModel):
+    nip: str | None = None
+    nama_gelar: str | None = None
+    unit_eselon_ii: str | None = None
+    jabatan: str | None = None
+    age: str
+
+
+class PbnDashboardRetirementPeopleResponse(BaseModel):
+    dataset_id: str
+    sheet_name: str
+    people: list[PbnDashboardRetirementPerson]

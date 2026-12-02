@@ -34,6 +34,8 @@ from .common import (
     PerformanceCorrectionNotFoundError,
     ZERO,
     _format_decimal,
+    _calculate_nkp_perhitungan,
+    _get_nkp_perhitungan_status,
     calculate_nkp_akhir,
     get_status,
     normalize_nip,
@@ -323,6 +325,46 @@ def _load_epride_correction_sync_data(
     dataset_nips = {record.nip for record in records}
     source_nips = set(corrections) | {conflict["nip"] for conflict in source["conflicts"]}
     matched_count = len(dataset_nips & source_nips)
+    records_by_nip = {record.nip: record for record in records}
+    changed_rows: list[dict[str, Any]] = []
+    conflict_nips = {conflict["nip"] for conflict in source["conflicts"]}
+    for conflict in source["conflicts"]:
+        nip = conflict["nip"]
+        record = records_by_nip.get(nip)
+        conflict["employee_name"] = record.nama if record is not None else ""
+        conflict["existing_value"] = (
+            _format_decimal(record.nilai_koreksi)
+            if record is not None
+            else None
+        )
+        changed_rows.append(
+            {
+                "nip": nip,
+                "employee_name": record.nama if record is not None else "",
+                "existing_value": (
+                    _format_decimal(record.nilai_koreksi)
+                    if record is not None
+                    else None
+                ),
+                "pride_value": None,
+                "is_conflict": True,
+            }
+        )
+    for nip, pride_value in corrections.items():
+        if pride_value == ZERO or nip in conflict_nips:
+            continue
+        record = records_by_nip.get(nip)
+        if record is None or record.nilai_koreksi == pride_value:
+            continue
+        changed_rows.append(
+            {
+                "nip": nip,
+                "employee_name": record.nama,
+                "existing_value": _format_decimal(record.nilai_koreksi),
+                "pride_value": _format_decimal(pride_value),
+                "is_conflict": False,
+            }
+        )
     summary = {
         "period": normalized_period,
         "source_year": source_year,
@@ -340,7 +382,11 @@ def _load_epride_correction_sync_data(
         "records": records,
         "source": source,
         "summary": summary,
-        "preview": {**summary, "conflicts": source["conflicts"]},
+        "preview": {
+            **summary,
+            "conflicts": source["conflicts"],
+            "changed_rows": changed_rows,
+        },
     }
 
 def check_adjustments_from_epride(
@@ -354,6 +400,7 @@ def check_adjustments_from_epride(
 def _resolve_epride_correction_conflicts(
     source: dict[str, Any],
     resolutions: dict[str, str],
+    conflict_action: str | None = None,
 ) -> dict[str, Decimal]:
     conflict_candidates = {
         conflict["nip"]: {
@@ -362,13 +409,52 @@ def _resolve_epride_correction_conflicts(
         }
         for conflict in source["conflicts"]
     }
-    if set(resolutions) != set(conflict_candidates):
+    if conflict_action not in {None, "accept_all", "ignore_all"}:
+        raise ValueError("Invalid EPRIDE conflict action.")
+
+    if conflict_action == "ignore_all":
+        return dict(source["corrections"])
+
+    effective_resolutions = dict(resolutions)
+    if conflict_action == "accept_all":
+        for conflict in source["conflicts"]:
+            candidates = conflict["candidates"]
+            newest_candidate: dict[str, Any] | None = None
+            newest_timestamp: tuple[int, int, str] | None = None
+            for candidate in candidates:
+                for source_row in candidate["sources"]:
+                    raw_timestamp = str(source_row.get("submitted_at") or "")
+                    timestamp_key = (0, 0, raw_timestamp)
+                    try:
+                        normalized_timestamp = raw_timestamp.replace("Z", "+00:00")
+                        parsed = datetime.fromisoformat(normalized_timestamp)
+                        timestamp_key = (
+                            int(parsed.timestamp()),
+                            int(str(source_row.get("form_id") or "0").strip() or "0"),
+                            raw_timestamp,
+                        )
+                    except (ValueError, OverflowError):
+                        try:
+                            timestamp_key = (
+                                0,
+                                int(str(source_row.get("form_id") or "0").strip() or "0"),
+                                raw_timestamp,
+                            )
+                        except ValueError:
+                            timestamp_key = (0, 0, raw_timestamp)
+                    if newest_timestamp is None or timestamp_key > newest_timestamp:
+                        newest_timestamp = timestamp_key
+                        newest_candidate = candidate
+            if newest_candidate is not None:
+                effective_resolutions[conflict["nip"]] = str(newest_candidate["value"])
+
+    if set(effective_resolutions) != set(conflict_candidates):
         raise ValueError(
             "Choose exactly one EPRIDE correction for every conflicting NIP, then recheck before syncing."
         )
 
     corrections = dict(source["corrections"])
-    for nip, raw_value in resolutions.items():
+    for nip, raw_value in effective_resolutions.items():
         try:
             value = Decimal(raw_value)
         except (InvalidOperation, ValueError) as exc:
@@ -386,6 +472,7 @@ def sync_adjustments_from_epride(
     source_year: int,
     source_tw: int,
     conflict_resolutions: dict[str, str],
+    conflict_action: str | None = None,
 ) -> dict[str, Any]:
     sync_data = _load_epride_correction_sync_data(
         db,
@@ -395,20 +482,33 @@ def sync_adjustments_from_epride(
     )
     records = sync_data["records"]
     source = sync_data["source"]
-    corrections = _resolve_epride_correction_conflicts(source, conflict_resolutions)
+    corrections = _resolve_epride_correction_conflicts(
+        source,
+        conflict_resolutions,
+        conflict_action,
+    )
     updates = [
         (
             record,
-            corrections.get(record.nip, ZERO),
+            corrections[record.nip],
+            _calculate_nkp_perhitungan(
+                record.nkp_awal,
+                record.nko,
+                record.formula_used,
+            ),
             calculate_nkp_akhir(
                 record.nkp_awal,
                 record.nko,
                 record.nilai_hukuman_disiplin,
                 record.nilai_dampak_pelanggaran_disiplin,
-                corrections.get(record.nip, ZERO),
+                corrections[record.nip],
+                record.formula_used,
             ),
         )
         for record in records
+        if record.nip in corrections
+        and corrections[record.nip] != ZERO
+        and record.nilai_koreksi != corrections[record.nip]
     ]
     normalized_period = validate_period(period)
     dataset = db.scalar(
@@ -422,12 +522,23 @@ def sync_adjustments_from_epride(
         )
 
     try:
-        for record, correction, final_score in updates:
-            record.nilai_koreksi = correction
-            record.nkp_akhir = final_score
-        dataset.revision = (dataset.revision or 0) + 1
-        db.execute(delete(PerformanceCorrectionEditLog))
-        db.commit()
+        if updates:
+            for record, correction, nkp_perhitungan, final_score in updates:
+                record.nilai_koreksi = correction
+                record.nkp_perhitungan = nkp_perhitungan
+                record.status_nkp_perhitungan = _get_nkp_perhitungan_status(
+                    nkp_perhitungan
+                )
+                record.nkp_akhir = final_score
+            dataset.revision = (dataset.revision or 0) + 1
+            db.execute(
+                delete(PerformanceCorrectionEditLog).where(
+                    PerformanceCorrectionEditLog.period == normalized_period
+                )
+            )
+            db.commit()
+        else:
+            db.rollback()
     except SQLAlchemyError:
         db.rollback()
         raise
@@ -485,6 +596,8 @@ def update_manual_correction(
             "period": normalized_period,
             "nip": normalized_nip,
             "nilai_koreksi": _format_decimal(record.nilai_koreksi),
+            "nkp_perhitungan": _format_decimal(record.nkp_perhitungan),
+            "status_nkp_perhitungan": record.status_nkp_perhitungan,
             "nkp_akhir": _format_decimal(record.nkp_akhir),
             "status": get_status(record.nkp_akhir),
             "changed": False,
@@ -498,6 +611,15 @@ def update_manual_correction(
         record.nilai_hukuman_disiplin,
         record.nilai_dampak_pelanggaran_disiplin,
         nilai_koreksi,
+        record.formula_used,
+    )
+    record.nkp_perhitungan = _calculate_nkp_perhitungan(
+        record.nkp_awal,
+        record.nko,
+        record.formula_used,
+    )
+    record.status_nkp_perhitungan = _get_nkp_perhitungan_status(
+        record.nkp_perhitungan
     )
     db.add(
         PerformanceCorrectionEditLog(
@@ -523,6 +645,8 @@ def update_manual_correction(
         "period": normalized_period,
         "nip": normalized_nip,
         "nilai_koreksi": _format_decimal(record.nilai_koreksi),
+        "nkp_perhitungan": _format_decimal(record.nkp_perhitungan),
+        "status_nkp_perhitungan": record.status_nkp_perhitungan,
         "nkp_akhir": _format_decimal(record.nkp_akhir),
         "status": get_status(record.nkp_akhir),
         "changed": True,
@@ -592,6 +716,15 @@ def update_manual_corrections_from_excel(
             record.nilai_hukuman_disiplin,
             record.nilai_dampak_pelanggaran_disiplin,
             correction,
+            record.formula_used,
+        )
+        record.nkp_perhitungan = _calculate_nkp_perhitungan(
+            record.nkp_awal,
+            record.nko,
+            record.formula_used,
+        )
+        record.status_nkp_perhitungan = _get_nkp_perhitungan_status(
+            record.nkp_perhitungan
         )
         edit_logs.append(
             PerformanceCorrectionEditLog(
@@ -729,11 +862,23 @@ def undo_manual_correction(
         record.nilai_hukuman_disiplin,
         record.nilai_dampak_pelanggaran_disiplin,
         selected_log.old_value,
+        record.formula_used,
+    )
+    record.nkp_perhitungan = _calculate_nkp_perhitungan(
+        record.nkp_awal,
+        record.nko,
+        record.formula_used,
+    )
+    record.status_nkp_perhitungan = _get_nkp_perhitungan_status(
+        record.nkp_perhitungan
     )
     result = {
         "period": selected_log.period,
         "nip": selected_log.nip,
         "nilai_koreksi": _format_decimal(selected_log.old_value),
+        "nkp_perhitungan": _format_decimal(record.nkp_perhitungan),
+        "nkp_perhitungan": _format_decimal(record.nkp_perhitungan),
+        "status_nkp_perhitungan": record.status_nkp_perhitungan,
         "nkp_akhir": _format_decimal(record.nkp_akhir),
         "status": get_status(record.nkp_akhir),
         "changed": True,

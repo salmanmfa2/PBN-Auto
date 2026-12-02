@@ -18,13 +18,19 @@ from app.models.performance_kinerja import (
     PerformanceCorrectionEditLog,
     PerformanceKinerjaDataset,
     PerformanceKinerjaInsight,
+    PerformanceKinerjaRecordAudit,
     PerformanceKinerjaRecord,
+)
+from app.schemas.performance_kinerja import (
+    PerformanceCorrectionSyncPreview,
+    PerformanceRecordMutationRequest,
 )
 from app.services.kinerja import cache as kinerja_cache
 from app.services.kinerja import common as kinerja_common
 from app.services.kinerja import corrections as kinerja_corrections
 from app.services.kinerja import dashboard as kinerja_dashboard
 from app.services.kinerja import exports as kinerja_exports
+from app.services.kinerja import record_management as kinerja_record_management
 from app.services.kinerja import records as kinerja_records
 from app.services.kinerja import uploads as kinerja_uploads
 from main import app
@@ -108,6 +114,7 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                 PerformanceCorrectionEditLog.__table__,
                 PerformanceKinerjaDataset.__table__,
                 PerformanceKinerjaRecord.__table__,
+                PerformanceKinerjaRecordAudit.__table__,
             ],
         )
         self.session = Session(self.engine)
@@ -129,6 +136,267 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             uploaded_by_user="admin",
             uploaded_by_name="Admin",
         )
+
+    def make_record_request(
+        self,
+        nip: str,
+        **overrides: object,
+    ) -> PerformanceRecordMutationRequest:
+        values: dict[str, object] = {
+            "period": "Q3-2026",
+            "source_mode": "manual",
+            "nip": nip,
+            "nama": "Pegawai Manual",
+            "formula_used": "90:10",
+        }
+        values.update(overrides)
+        return PerformanceRecordMutationRequest(**values)
+
+    def test_default_formula_used_for_special_eselons(self) -> None:
+        default_formula = kinerja_common._default_formula_used
+        for eselon in ("II.A", "III.A", " iii.a "):
+            with self.subTest(eselon=eselon, comparison="nko-lower"):
+                self.assertEqual(
+                    default_formula(
+                        Decimal("100"),
+                        Decimal("90"),
+                        Decimal("-15"),
+                        Decimal("0"),
+                        Decimal("0"),
+                        eselon,
+                    ),
+                    "50:50",
+                )
+            with self.subTest(eselon=eselon, comparison="nko-higher"):
+                self.assertEqual(
+                    default_formula(
+                        Decimal("100"),
+                        Decimal("110"),
+                        Decimal("0"),
+                        Decimal("0"),
+                        Decimal("0"),
+                        eselon,
+                    ),
+                    "90:10",
+                )
+            with self.subTest(eselon=eselon, comparison="equal"):
+                self.assertEqual(
+                    default_formula(
+                        Decimal("100"),
+                        Decimal("100"),
+                        Decimal("0"),
+                        Decimal("0"),
+                        Decimal("0"),
+                        eselon,
+                    ),
+                    "90:10",
+                )
+
+        self.assertEqual(
+            default_formula(
+                Decimal("100"),
+                Decimal("90"),
+                Decimal("0"),
+                Decimal("0"),
+                Decimal("0"),
+                "III",
+            ),
+            "70:30",
+        )
+
+    def test_full_import_uses_special_eselon_default_formula(self) -> None:
+        self.employee_lookup.reset_mock()
+        special_employee = {
+            **EMPLOYEE[NIP],
+            "eselon": "III.A",
+        }
+        with patch.object(
+            kinerja_uploads,
+            "_lookup_employee_records",
+            return_value={NIP: special_employee},
+        ):
+            kinerja_uploads.replace_full_upload(
+                self.session,
+                full_csv(nkp_awal="100", nko="90", nkp_akhir="98"),
+                "Q3-2026",
+                uploaded_by_user="admin",
+                uploaded_by_name="Admin",
+            )
+
+        record = self.get_record(NIP, "Q3-2026")
+        self.assertEqual(record.eselon, "III.A")
+        self.assertEqual(record.formula_used, "50:50")
+        self.assertEqual(record.nkp_akhir, Decimal("98.00000000"))
+
+    def test_create_reference_record_uses_period_source_and_saves_snapshot(self) -> None:
+        self.import_active_dataset()
+        dataset = self.get_dataset("Q3-2026")
+        dataset.employee_source = "dt_employee_q2_2026"
+        self.session.commit()
+        reference_nip = "123456789012345679"
+        reference_employee = {
+            "nama": "Pegawai Referensi",
+            "unit_eselon_ii": "Unit Referensi",
+            "unit_eselon_iii": "Subunit Referensi",
+            "unit_eselon_iv": "Seksi Referensi",
+            "eselon": "IV",
+            "unit_kerja_id": 25,
+        }
+        request = self.make_record_request(
+            reference_nip,
+            source_mode="reference",
+            nama="Nama dari Form",
+            unit_eselon_ii="Unit dari Form",
+            nkp_awal=Decimal("100"),
+            nko=Decimal("90"),
+            formula_used="50:50",
+        )
+
+        with patch.object(
+            kinerja_record_management,
+            "lookup_employee_record",
+            return_value=reference_employee,
+        ) as employee_lookup:
+            result = kinerja_record_management.create_record(
+                self.session,
+                request,
+                changed_by_user="editor",
+                changed_by_name="Editor",
+            )
+
+        employee_lookup.assert_called_once_with(
+            reference_nip,
+            "dt_employee_q2_2026",
+        )
+        self.assertEqual(result["record"]["nama"], "Pegawai Referensi")
+        self.assertEqual(result["record"]["unit_eselon_ii"], "Unit Referensi")
+        self.assertEqual(result["record"]["unit_kerja_id"], 25)
+        self.assertEqual(result["record"]["formula_used"], "50:50")
+        self.assertEqual(result["record"]["nkp_perhitungan"], 95)
+        self.assertEqual(result["record"]["nkp_akhir"], 95)
+        self.assertEqual(self.get_dataset("Q3-2026").row_count, 2)
+        audit = self.session.scalar(
+            select(PerformanceKinerjaRecordAudit).where(
+                PerformanceKinerjaRecordAudit.nip == reference_nip
+            )
+        )
+        self.assertEqual(audit.action, "created")
+        self.assertEqual(audit.changed_by_name, "Editor")
+
+    def test_record_edits_recalculate_saved_formula_and_period_restore_is_audited(self) -> None:
+        self.import_active_dataset()
+        nip = "123456789012345679"
+        created = kinerja_record_management.create_record(
+            self.session,
+            self.make_record_request(
+                nip,
+                nkp_awal=Decimal("100"),
+                nko=Decimal("90"),
+                formula_used="50:50",
+            ),
+            changed_by_user="editor",
+            changed_by_name="Editor",
+        )
+        self.assertEqual(created["record"]["formula_used"], "50:50")
+        self.assertEqual(created["record"]["nkp_perhitungan"], 95)
+
+        updated_nip = "123456789012345680"
+        updated = kinerja_record_management.update_record(
+            self.session,
+            "Q3-2026",
+            nip,
+            self.make_record_request(
+                updated_nip,
+                nama="Pegawai Diperbarui",
+                nkp_awal=Decimal("100"),
+                nko=Decimal("120"),
+                formula_used="50:50",
+            ),
+            changed_by_user="editor",
+            changed_by_name="Editor",
+        )
+        self.assertTrue(updated["changed"])
+        self.assertEqual(updated["record"]["nip"], updated_nip)
+        self.assertEqual(updated["record"]["formula_used"], "50:50")
+        self.assertEqual(updated["record"]["nkp_perhitungan"], 110)
+        self.assertEqual(updated["record"]["nkp_akhir"], 110)
+
+        restored = kinerja_record_management.restore_period_formulas(
+            self.session,
+            "Q3-2026",
+            changed_by_user="editor",
+            changed_by_name="Editor",
+        )
+        restored_record = self.get_record(updated_nip, "Q3-2026")
+        self.assertEqual(restored["period"], "Q3-2026")
+        self.assertEqual(restored["record_count"], 2)
+        self.assertGreaterEqual(restored["changed_count"], 1)
+        self.assertEqual(restored_record.formula_used, "90:10")
+        self.assertEqual(restored_record.nkp_perhitungan, Decimal("102.0000000000"))
+        self.assertEqual(restored_record.nkp_akhir, Decimal("102.00000000"))
+        audit_history = kinerja_record_management.get_record_audit_log(
+            self.session,
+            "Q3-2026",
+            updated_nip,
+        )["records"]
+        actions = {audit["action"] for audit in audit_history}
+        self.assertEqual(actions, {"created", "updated", "formula_reset"})
+
+    def test_duplicate_nips_are_rejected_on_create_and_edit(self) -> None:
+        self.import_active_dataset()
+        second_nip = "123456789012345679"
+        kinerja_record_management.create_record(
+            self.session,
+            self.make_record_request(second_nip),
+            changed_by_user="editor",
+            changed_by_name="Editor",
+        )
+
+        with self.assertRaises(kinerja_record_management.PerformanceRecordConflictError):
+            kinerja_record_management.create_record(
+                self.session,
+                self.make_record_request(NIP),
+                changed_by_user="editor",
+                changed_by_name="Editor",
+            )
+        with self.assertRaises(kinerja_record_management.PerformanceRecordConflictError):
+            kinerja_record_management.update_record(
+                self.session,
+                "Q3-2026",
+                NIP,
+                self.make_record_request(second_nip),
+                changed_by_user="editor",
+                changed_by_name="Editor",
+            )
+
+    def test_special_eselon_formula_default_can_be_overridden_and_restored(self) -> None:
+        self.import_active_dataset()
+        nip = "123456789012345679"
+        request = self.make_record_request(
+            nip,
+            eselon="II.A",
+            nkp_awal=Decimal("100"),
+            nko=Decimal("90"),
+            formula_used="90:10",
+        )
+        created = kinerja_record_management.create_record(
+            self.session,
+            request,
+            changed_by_user="editor",
+            changed_by_name="Editor",
+        )
+        self.assertEqual(created["record"]["formula_used"], "90:10")
+
+        restored = kinerja_record_management.restore_period_formulas(
+            self.session,
+            "Q3-2026",
+            changed_by_user="editor",
+            changed_by_name="Editor",
+        )
+        restored_record = self.get_record(nip, "Q3-2026")
+        self.assertGreaterEqual(restored["changed_count"], 1)
+        self.assertEqual(restored_record.formula_used, "50:50")
+        self.assertEqual(restored_record.nkp_perhitungan, Decimal("95.0000000000"))
 
     def test_wildcard_compare_only_returns_matching_nip_differences(self) -> None:
         self.import_active_dataset()
@@ -578,16 +846,19 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             self.assertEqual(record.nama, "Pegawai Lama")
             self.assertEqual(record.unit_eselon_iv, "Unidentified")
             self.assertIsNone(record.unit_kerja_id)
+            self.assertEqual(record.formula_used, "70:30")
             self.assertEqual(record.nkp_perhitungan, Decimal("114.0000000000"))
             self.assertEqual(record.status_nkp_perhitungan, "Istimewa")
             boundary_record = session.get(
                 PerformanceKinerjaRecord,
                 (1, "123456789012345679"),
             )
+            self.assertEqual(boundary_record.formula_used, "90:10")
             self.assertEqual(boundary_record.status_nkp_perhitungan, "Sangat Istimewa")
             migrated_dataset = session.get(PerformanceKinerjaDataset, 1)
             self.assertEqual(migrated_dataset.period, "Q3-2026")
             self.assertEqual(migrated_dataset.revision, 1)
+            self.assertEqual(migrated_dataset.employee_source, "fetch_pbnopen")
 
         with legacy_engine.begin() as connection:
             connection.exec_driver_sql(
@@ -602,6 +873,51 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                 (1, "123456789012345679"),
             )
             self.assertEqual(boundary_record.status_nkp_perhitungan, "Sangat Istimewa")
+
+    def test_formula_migration_applies_special_eselon_defaults(self) -> None:
+        legacy_engine = create_engine("sqlite:///:memory:")
+        self.addCleanup(legacy_engine.dispose)
+        with legacy_engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE performance_kinerja_datasets ("
+                "id INTEGER PRIMARY KEY, period VARCHAR(7) NOT NULL, "
+                "row_count INTEGER NOT NULL, uploaded_at DATETIME NOT NULL, "
+                "uploaded_by_user VARCHAR(80) NOT NULL, "
+                "uploaded_by_name VARCHAR(200) NOT NULL)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO performance_kinerja_datasets VALUES "
+                "(1, 'Q3-2026', 3, '2026-09-01 00:00:00', 'admin', 'Admin')"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE performance_kinerja_records ("
+                "nip VARCHAR(18) PRIMARY KEY NOT NULL, dataset_id INTEGER NOT NULL, "
+                "nama TEXT NOT NULL, eselon VARCHAR(32), "
+                "nkp_awal NUMERIC(18, 8), nko NUMERIC(18, 8))"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO performance_kinerja_records "
+                "(nip, dataset_id, nama, eselon, nkp_awal, nko) VALUES "
+                "('123456789012345678', 1, 'Special low NKO', 'II.A', 100, 90), "
+                "('123456789012345679', 1, 'Special high NKO', 'III.A', 100, 110), "
+                "('123456789012345680', 1, 'Other Eselon', 'III', 100, 90)"
+            )
+
+        _migrate_performance_schema(legacy_engine)
+
+        with Session(legacy_engine) as session:
+            self.assertEqual(
+                session.get(PerformanceKinerjaRecord, (1, "123456789012345678")).formula_used,
+                "50:50",
+            )
+            self.assertEqual(
+                session.get(PerformanceKinerjaRecord, (1, "123456789012345679")).formula_used,
+                "90:10",
+            )
+            self.assertEqual(
+                session.get(PerformanceKinerjaRecord, (1, "123456789012345680")).formula_used,
+                "70:30",
+            )
 
     def test_employee_lookup_supports_current_and_q2_sources_with_eselon_iv(self) -> None:
         self.employee_lookup_patcher.stop()
@@ -820,7 +1136,7 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             ],
         )
 
-    def test_epride_sync_updates_matched_and_zeroes_unmatched_records(self) -> None:
+    def test_epride_sync_updates_matched_and_preserves_unmatched_records(self) -> None:
         other_nip = "223456789012345678"
         self.import_active_dataset()
         kinerja_corrections.update_manual_correction(
@@ -879,8 +1195,8 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
         self.assertEqual(result["unmatched_count"], 1)
         self.assertEqual(matched.nilai_koreksi, Decimal("2"))
         self.assertEqual(matched.nkp_akhir, Decimal("84.6"))
-        self.assertEqual(unmatched.nilai_koreksi, kinerja_common.ZERO)
-        self.assertEqual(unmatched.nkp_akhir, Decimal("85.5"))
+        self.assertEqual(unmatched.nilai_koreksi, Decimal("7"))
+        self.assertEqual(unmatched.nkp_akhir, Decimal("90"))
         self.assertEqual(
             self.session.scalars(select(PerformanceCorrectionEditLog)).all(),
             [],
@@ -1286,6 +1602,10 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
         self.assertEqual(preview["source_nip_count"], 1)
         self.assertEqual(preview["matched_count"], 1)
         self.assertEqual(preview["unmatched_count"], 0)
+        validated_preview = PerformanceCorrectionSyncPreview.model_validate(preview)
+        self.assertEqual(len(validated_preview.changed_rows), 1)
+        self.assertIsInstance(validated_preview.changed_rows[0].existing_value, float)
+        self.assertIsInstance(validated_preview.changed_rows[0].pride_value, float)
         self.assertEqual(record.nilai_koreksi, original_correction)
         self.assertEqual(record.nkp_akhir, original_score)
 
@@ -1312,6 +1632,52 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             ),
             Decimal("96.20"),
         )
+
+    def test_epride_accept_all_uses_latest_submitted_value_and_ignore_all_preserves(self) -> None:
+        source = {
+            "corrections": {},
+            "conflicts": [
+                {
+                    "nip": NIP,
+                    "candidates": [
+                        {
+                            "value": "-2",
+                            "sources": [
+                                {
+                                    "form_id": "10",
+                                    "id_unit": "1234567890123",
+                                    "submitted_at": "2026-10-01T10:00:00",
+                                }
+                            ],
+                        },
+                        {
+                            "value": "-3",
+                            "sources": [
+                                {
+                                    "form_id": "11",
+                                    "id_unit": "1234567890123",
+                                    "submitted_at": "2026-10-02T10:00:00",
+                                }
+                            ],
+                        },
+                    ],
+                }
+            ],
+        }
+
+        accepted = kinerja_corrections._resolve_epride_correction_conflicts(
+            source,
+            {},
+            "accept_all",
+        )
+        ignored = kinerja_corrections._resolve_epride_correction_conflicts(
+            source,
+            {},
+            "ignore_all",
+        )
+
+        self.assertEqual(accepted[NIP], Decimal("-3"))
+        self.assertNotIn(NIP, ignored)
 
     def test_epride_conflicts_require_and_apply_per_nip_choices(self) -> None:
         self.import_active_dataset()
@@ -1508,6 +1874,64 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             [unit["unit_kerja_id"] for unit in dashboard["units"]],
             [2, 10, None],
         )
+
+    def test_dashboard_overview_filters_accept_multiple_values(self) -> None:
+        dataset = PerformanceKinerjaDataset(
+            id=1,
+            period="Q3-2026",
+            row_count=3,
+            uploaded_by_user="admin",
+            uploaded_by_name="Admin",
+        )
+        self.session.add(dataset)
+        self.session.add_all(
+            [
+                PerformanceKinerjaRecord(
+                    dataset_id=1,
+                    nip="123456789012345678",
+                    nama="Pegawai A",
+                    unit_eselon_ii="Unit A",
+                    unit_eselon_iii="Subunit A",
+                    unit_eselon_iv="Seksi A",
+                    eselon="III",
+                ),
+                PerformanceKinerjaRecord(
+                    dataset_id=1,
+                    nip="123456789012345679",
+                    nama="Pegawai B",
+                    unit_eselon_ii="Unit B",
+                    unit_eselon_iii="Subunit B",
+                    unit_eselon_iv="Seksi B",
+                    eselon="IV",
+                ),
+                PerformanceKinerjaRecord(
+                    dataset_id=1,
+                    nip="123456789012345680",
+                    nama="Pegawai C",
+                    unit_eselon_ii="Unit C",
+                    unit_eselon_iii="Subunit C",
+                    unit_eselon_iv="Seksi C",
+                    eselon="III",
+                ),
+            ]
+        )
+        self.session.commit()
+
+        with patch.object(kinerja_uploads, "_lookup_employee_records", return_value={}):
+            dashboard = kinerja_dashboard.get_dashboard(
+                self.session,
+                ["Unit A", "Unit B"],
+                ["III", "IV"],
+                "Q3-2026",
+                unit_eselon_iii=["Subunit A", "Subunit B"],
+                unit_eselon_iv=["Seksi A", "Seksi B"],
+            )
+
+        self.assertEqual(dashboard["overview"]["employee_count"], 2)
+        self.assertEqual(dashboard["unit_eselon_ii_options"], ["Unit A", "Unit B"])
+        self.assertEqual(dashboard["unit_eselon_iii_options"], ["Subunit A", "Subunit B"])
+        self.assertEqual(dashboard["unit_eselon_iv_options"], ["Seksi A", "Seksi B"])
+        self.assertEqual(dashboard["eselon_options"], ["III", "IV"])
 
     def test_dashboard_applies_overview_filters_and_expands_unit_metrics(self) -> None:
         self.import_active_dataset()
@@ -1881,6 +2305,61 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             100,
         )
 
+    def test_unit_metrics_count_exact_npk_maximum_and_compare_it(self) -> None:
+        current = kinerja_dashboard._make_unit_metrics(
+            "Unit A",
+            [
+                PerformanceKinerjaRecord(
+                    nip="123456789012345679",
+                    dataset_id=1,
+                    nama="Maximum",
+                    unit_eselon_ii="Unit A",
+                    npk=Decimal("120"),
+                ),
+                PerformanceKinerjaRecord(
+                    nip="123456789012345680",
+                    dataset_id=1,
+                    nama="Below maximum",
+                    unit_eselon_ii="Unit A",
+                    npk=Decimal("119.99"),
+                ),
+                PerformanceKinerjaRecord(
+                    nip="123456789012345681",
+                    dataset_id=1,
+                    nama="No score",
+                    unit_eselon_ii="Unit A",
+                ),
+            ],
+        )
+        previous = kinerja_dashboard._make_unit_metrics(
+            "Unit A",
+            [
+                PerformanceKinerjaRecord(
+                    nip="123456789012345682",
+                    dataset_id=2,
+                    nama="Previous maximum 1",
+                    unit_eselon_ii="Unit A",
+                    npk=Decimal("120"),
+                ),
+                PerformanceKinerjaRecord(
+                    nip="123456789012345683",
+                    dataset_id=2,
+                    nama="Previous maximum 2",
+                    unit_eselon_ii="Unit A",
+                    npk=Decimal("120"),
+                ),
+            ],
+        )
+
+        comparison = kinerja_dashboard._unit_comparison_values(current, previous)
+
+        self.assertEqual(current["npk_maksimal_count"], 1)
+        self.assertEqual(current["npk_maksimal_percentage"], 33.33)
+        self.assertEqual(previous["npk_maksimal_percentage"], 100)
+        self.assertEqual(comparison["npk_maksimal_count"]["delta"], -1)
+        self.assertEqual(comparison["npk_maksimal_percentage"]["current"], 33.33)
+        self.assertEqual(comparison["npk_maksimal_percentage"]["previous"], 100)
+
     def test_get_records_filters_and_sorts_across_the_dataset(self) -> None:
         self.import_active_dataset()
         first = self.get_record(NIP, "Q3-2026")
@@ -2060,12 +2539,16 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
         filtered_sheet = filtered_workbook["Daftar Pegawai"]
         record_headers = [cell.value for cell in record_sheet[1]]
         self.assertEqual(unit_sheet.max_row, 4)
-        self.assertEqual(unit_sheet["H1"].value, "Rata-rata NKO")
-        self.assertEqual(unit_sheet["I1"].value, "Rata-rata NKP Perhitungan")
-        self.assertEqual(unit_sheet["J1"].value, "NKP Perhitungan Sangat Istimewa")
-        self.assertEqual(unit_sheet["X1"].value, "Gap Status")
+        self.assertEqual(unit_sheet["F1"].value, "NPK Maksimal")
+        self.assertEqual(unit_sheet["G1"].value, "NPK Maksimal (%)")
+        self.assertEqual(unit_sheet["J1"].value, "Rata-rata NKO")
+        self.assertEqual(unit_sheet["K1"].value, "Rata-rata NKP Perhitungan")
+        self.assertEqual(unit_sheet["L1"].value, "NKP Perhitungan Sangat Istimewa")
+        self.assertEqual(unit_sheet["Z1"].value, "Gap Status")
         self.assertEqual(unit_sheet["A2"].value, "Unit A")
-        self.assertEqual(unit_sheet["X2"].value, 0)
+        self.assertEqual(unit_sheet["F2"].value, 0)
+        self.assertEqual(unit_sheet["G2"].value, 0)
+        self.assertEqual(unit_sheet["Z2"].value, 0)
         self.assertEqual(unit_sheet["A3"].value, "Unit A")
         self.assertEqual(unit_sheet["B3"].value, "Subunit A")
         self.assertEqual(unit_sheet["C4"].value, "Seksi A")
@@ -2133,6 +2616,67 @@ class PerformanceKinerjaAuthorizationTests(unittest.TestCase):
         app.dependency_overrides.pop(get_history_db, None)
         self.menu_engine.dispose()
 
+    def test_dashboard_endpoint_accepts_repeated_filter_values(self) -> None:
+        Base.metadata.create_all(
+            self.menu_engine,
+            tables=[
+                PerformanceKinerjaDataset.__table__,
+                PerformanceKinerjaRecord.__table__,
+            ],
+        )
+        with Session(self.menu_engine) as session:
+            session.add(
+                PerformanceKinerjaDataset(
+                    period="Q3-2026",
+                    row_count=2,
+                    uploaded_by_user="admin",
+                    uploaded_by_name="Admin",
+                )
+            )
+            session.add_all(
+                [
+                    PerformanceKinerjaRecord(
+                        dataset_id=1,
+                        nip="123456789012345678",
+                        nama="Pegawai A",
+                        unit_eselon_ii="Unit A",
+                        unit_eselon_iii="Subunit A",
+                        unit_eselon_iv="Seksi A",
+                        eselon="III",
+                    ),
+                    PerformanceKinerjaRecord(
+                        dataset_id=1,
+                        nip="123456789012345679",
+                        nama="Pegawai B",
+                        unit_eselon_ii="Unit B",
+                        unit_eselon_iii="Subunit B",
+                        unit_eselon_iv="Seksi B",
+                        eselon="IV",
+                    ),
+                ]
+            )
+            session.commit()
+
+        params = [
+            ("unit_eselon_ii", "Unit A"),
+            ("unit_eselon_ii", "Unit B"),
+            ("unit_eselon_iii", "Subunit A"),
+            ("unit_eselon_iii", "Subunit B"),
+            ("unit_eselon_iv", "Seksi A"),
+            ("unit_eselon_iv", "Seksi B"),
+            ("eselon", "III"),
+            ("eselon", "IV"),
+            ("period", "Q3-2026"),
+        ]
+        response = TestClient(app).get("/performance/dashboard", params=params)
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["overview"]["employee_count"], 2)
+        self.assertEqual(
+            response.json()["unit_eselon_ii_options"],
+            ["Unit A", "Unit B"],
+        )
+
     def test_normal_admin_cannot_upload_performance_data(self) -> None:
         app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
             user="admin",
@@ -2164,6 +2708,109 @@ class PerformanceKinerjaAuthorizationTests(unittest.TestCase):
         self.assertEqual(check_response.status_code, 403)
         self.assertEqual(source_periods_response.status_code, 403)
         self.assertEqual(delete_response.status_code, 403)
+
+    def test_regular_user_cannot_manage_performance_records(self) -> None:
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            user="viewer",
+            name="Viewer",
+            auth_level=1,
+        )
+        request = {
+            "period": "Q3-2026",
+            "source_mode": "manual",
+            "nip": NIP,
+            "nama": "Pegawai Contoh",
+            "formula_used": "90:10",
+        }
+        try:
+            client = TestClient(app)
+            create_response = client.post("/performance/records", json=request)
+            update_response = client.put(
+                f"/performance/records/{NIP}",
+                json=request,
+            )
+            restore_response = client.post(
+                "/performance/datasets/Q3-2026/restore-formula",
+            )
+            options_response = client.get(
+                "/performance/records/options",
+                params={"period": "Q3-2026"},
+            )
+            audit_response = client.get(
+                f"/performance/records/{NIP}/audit",
+                params={"period": "Q3-2026"},
+            )
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+
+        self.assertEqual(create_response.status_code, 403)
+        self.assertEqual(update_response.status_code, 403)
+        self.assertEqual(restore_response.status_code, 403)
+        self.assertEqual(options_response.status_code, 403)
+        self.assertEqual(audit_response.status_code, 403)
+
+    def test_admin_can_manage_records_with_kinerja_edit_permission(self) -> None:
+        Base.metadata.create_all(
+            self.menu_engine,
+            tables=[
+                PerformanceKinerjaDataset.__table__,
+                PerformanceKinerjaRecord.__table__,
+                PerformanceKinerjaRecordAudit.__table__,
+            ],
+        )
+        with Session(self.menu_engine) as session:
+            session.add(
+                PerformanceKinerjaDataset(
+                    period="Q3-2026",
+                    row_count=0,
+                    uploaded_by_user="admin",
+                    uploaded_by_name="Admin",
+                )
+            )
+            session.commit()
+
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            user="editor",
+            name="Editor",
+            auth_level=2,
+        )
+        request = {
+            "period": "Q3-2026",
+            "source_mode": "manual",
+            "nip": NIP,
+            "nama": "Pegawai Contoh",
+            "nkp_awal": 100,
+            "nko": 120,
+            "formula_used": "50:50",
+        }
+        try:
+            client = TestClient(app)
+            create_response = client.post("/performance/records", json=request)
+            update_response = client.put(
+                f"/performance/records/{NIP}",
+                json={**request, "formula_used": "70:30"},
+            )
+            restore_response = client.post(
+                "/performance/datasets/Q3-2026/restore-formula",
+            )
+            audit_response = client.get(
+                f"/performance/records/{NIP}/audit",
+                params={"period": "Q3-2026"},
+            )
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+
+        self.assertEqual(create_response.status_code, 200, create_response.text)
+        self.assertEqual(create_response.json()["record"]["formula_used"], "50:50")
+        self.assertEqual(update_response.status_code, 200, update_response.text)
+        self.assertEqual(update_response.json()["record"]["formula_used"], "70:30")
+        self.assertEqual(restore_response.status_code, 200, restore_response.text)
+        self.assertEqual(restore_response.json()["changed_count"], 1)
+        self.assertEqual(audit_response.status_code, 200, audit_response.text)
+        self.assertEqual(
+            {entry["action"] for entry in audit_response.json()["records"]},
+            {"created", "updated", "formula_reset"},
+        )
 
     def test_regular_user_cannot_edit_corrections_or_read_the_edit_log(self) -> None:
         app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
@@ -2324,6 +2971,15 @@ class PerformanceKinerjaAuthorizationTests(unittest.TestCase):
             "ignored_unit_row_count": 2,
             "source_only_nip_count": 0,
             "conflicts": [],
+            "changed_rows": [
+                {
+                    "nip": NIP,
+                    "employee_name": "Pegawai Contoh",
+                    "existing_value": 0.0,
+                    "pride_value": 1.5,
+                    "is_conflict": False,
+                }
+            ],
         }
         result = {**preview, "resolved_conflict_count": 0}
         try:

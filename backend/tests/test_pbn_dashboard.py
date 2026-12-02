@@ -14,6 +14,7 @@ from app.services.pbn_dashboard_service import (
     build_pbnopen_dashboard,
     get_pbn_dashboard_people,
     get_pbnopen_dashboard_people,
+    get_pbnopen_retirement_people,
 )
 from app.storage.dataset_store import DatasetStore
 
@@ -32,6 +33,7 @@ class PbnDashboardRouteTests(unittest.TestCase):
         self.assertIn(("/insights/pbn/dashboard/{dataset_id}/people", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard/people", "POST"), registered_routes)
+        self.assertIn(("/insights-beta/pbn/dashboard/retirement-people", "POST"), registered_routes)
         self.assertIn(("/admin/pbnopen-data-source/validate", "POST"), registered_routes)
         self.assertIn(("/admin/pbnopen-data-source/replace", "POST"), registered_routes)
         self.assertIn(("/export/powerpoint/baperjakat/{dataset_id}", "POST"), registered_routes)
@@ -128,6 +130,72 @@ class PbnDashboardTests(unittest.TestCase):
             )
 
         self.assertEqual(result["retirement_count"], 3)
+
+    def test_database_retirement_people_returns_required_columns_and_age_format(self) -> None:
+        source = pd.DataFrame({
+            "Nama Gelar": ["II A", "Fungs Ahli Madya", "IV A", "Too Far", "Already Retired"],
+            "NIP": ["001", "002", "003", "004", "005"],
+            "Jabatan": ["Kepala Kanwil", "Analis Madya", "Kepala Seksi", "Pelaksana", "Kepala Subbag"],
+            "Tanggal Lahir": [
+                "15/11/1966",
+                "15/12/1966",
+                "15/12/1968",
+                "15/01/2000",
+                "15/06/1968",
+            ],
+            "Eselon": ["II.A", "Fungs. Ahli Madya", "IV.A", "IV.A", "IV.A"],
+            "Eselon ID": [2, 11, 4, 4, 4],
+            "Sex": ["M", "M", "F", "F", "F"],
+            "Usia (th.)": [59, 59, 57, 26, 58],
+            "TMT Jabatan": ["01/01/2000"] * 5,
+            "Pendidikan Terakhir (Short)": ["S1"] * 5,
+            "Rumpun Pdd Terakhir": ["Teknik"] * 5,
+            "Region Homebase": ["West"] * 5,
+            "Unit Eselon II": ["Unit A", "Unit B", "Unit C", "Unit A", "Unit A"],
+            "Agama": ["Islam"] * 5,
+        })
+        with patch(
+            "app.repositories.pbn_dashboard_repository.load_pbnopen_source",
+            return_value=source,
+        ):
+            result = get_pbnopen_retirement_people(
+                PbnDashboardFilters(),
+                today=date(2026, 10, 19),
+            )
+            filtered = get_pbnopen_retirement_people(
+                PbnDashboardFilters(unit=["Unit C"]),
+                today=date(2026, 10, 19),
+            )
+
+        self.assertEqual(result["dataset_id"], "pbncleaner.fetch_pbnopen")
+        self.assertEqual(
+            result["people"],
+            [
+                {
+                    "nip": "001",
+                    "nama_gelar": "II A",
+                    "unit_eselon_ii": "Unit A",
+                    "jabatan": "Kepala Kanwil",
+                    "age": "59 Y 11 M",
+                },
+                {
+                    "nip": "002",
+                    "nama_gelar": "Fungs Ahli Madya",
+                    "unit_eselon_ii": "Unit B",
+                    "jabatan": "Analis Madya",
+                    "age": "59 Y 10 M",
+                },
+                {
+                    "nip": "003",
+                    "nama_gelar": "IV A",
+                    "unit_eselon_ii": "Unit C",
+                    "jabatan": "Kepala Seksi",
+                    "age": "57 Y 10 M",
+                },
+            ],
+        )
+        self.assertEqual(len(filtered["people"]), 1)
+        self.assertEqual(filtered["people"][0]["nip"], "003")
 
     def test_database_people_uses_same_filters_and_shape(self) -> None:
         source = DatasetStore.get(self.dataset_id)["Sheet1"]

@@ -61,6 +61,64 @@ export interface PltPlhEmployeeOption {
   jabatan_definitif_pengganti: string;
 }
 
+export type MpkCluster = 'Mutasi' | 'Kinerja' | 'Grading' | 'Research' | 'IT' | 'Other';
+export type MpkDocumentStatus = 'Active' | 'Archived';
+export type MpkDocumentStatusFilter = 'active' | 'archived' | 'all';
+
+export interface MpkDocumentRecord {
+  id: number;
+  base_document_id: number | null;
+  root_document_id: number;
+  name: string;
+  description: string | null;
+  cluster: MpkCluster;
+  custom_cluster: string | null;
+  cluster_display: string;
+  document_url: string;
+  has_document_password: boolean;
+  high_security_encryption: boolean;
+  last_updated: string;
+  version_number: number;
+  version_label: string;
+  status: MpkDocumentStatus;
+  created_by_user: string;
+  created_by_name: string;
+  updated_by_user: string | null;
+  updated_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+  duplicate_warning: boolean;
+}
+
+export interface MpkDocumentFields {
+  name: string;
+  description: string;
+  cluster: MpkCluster;
+  custom_cluster: string;
+  document_url: string;
+  document_password: string;
+  document_password_confirm: string;
+  high_security_encryption: boolean;
+  current_password: string;
+  last_updated: string;
+}
+
+export interface MpkDocumentVersionFields {
+  source_document_id: number;
+  document_url: string;
+  password: string;
+  last_updated: string;
+}
+
+export interface MpkDocumentListResponse {
+  records: MpkDocumentRecord[];
+  total: number;
+  page: number;
+  page_size: number;
+  fixed_clusters: MpkCluster[];
+  custom_clusters: string[];
+}
+
 export type AuthLevel = 1 | 2 | 3 | 4;
 export type AssignableAuthLevel = AuthLevel;
 
@@ -131,6 +189,7 @@ export interface MutationLookupEmployee {
   unit_eselon_iii: string;
   unit_eselon_iv: string;
   eselon: string;
+  unit_kerja_id?: number | null;
   eselon_id: number | null;
   kategori: MutationCategory | null;
   masa_jabatan: string | null;
@@ -389,6 +448,7 @@ export interface PerformanceDatasetStatus {
   period: string;
   row_count: number;
   revision: number;
+  employee_source: PerformanceEmployeeSource;
   uploaded_at: string;
   uploaded_by_user: string;
   uploaded_by_name: string;
@@ -453,7 +513,17 @@ export interface PerformanceCorrectionConflictCandidate {
 
 export interface PerformanceCorrectionConflict {
   nip: string;
+  employee_name: string | null;
+  existing_value: number | null;
   candidates: PerformanceCorrectionConflictCandidate[];
+}
+
+export interface PerformanceCorrectionPreviewChange {
+  nip: string;
+  employee_name: string;
+  existing_value: number | null;
+  pride_value: number | null;
+  is_conflict: boolean;
 }
 
 export interface PerformanceCorrectionSyncPreview {
@@ -469,6 +539,7 @@ export interface PerformanceCorrectionSyncPreview {
   ignored_unit_row_count: number;
   source_only_nip_count: number;
   conflicts: PerformanceCorrectionConflict[];
+  changed_rows: PerformanceCorrectionPreviewChange[];
 }
 
 export interface PerformanceCorrectionSyncResult extends PerformanceCorrectionSyncPreview {
@@ -485,6 +556,8 @@ export interface PerformanceCorrectionEditResult {
   period: string;
   nip: string;
   nilai_koreksi: number | null;
+  nkp_perhitungan?: number | null;
+  status_nkp_perhitungan?: string | null;
   nkp_akhir: number | null;
   status: string;
   changed: boolean;
@@ -565,6 +638,8 @@ export interface PerformanceUnitMetrics {
   nkp_akhir_status_counts: Record<string, number>;
   employee_count: number;
   average_npk: number | null;
+  npk_maksimal_count: number;
+  npk_maksimal_percentage: number;
   average_nhk: number | null;
   average_nkp_awal: number | null;
   average_nko: number | null;
@@ -622,6 +697,7 @@ export interface PerformanceRecord {
   unit_eselon_iii: string;
   unit_eselon_iv: string;
   eselon: string;
+  unit_kerja_id?: number | null;
   nhk: number | null;
   npk: number | null;
   nhk_kalibrasi: number | null;
@@ -637,11 +713,58 @@ export interface PerformanceRecord {
   nko: number | null;
   nkp_perhitungan: number | null;
   status_nkp_perhitungan: string;
+  formula_used: '70:30' | '90:10' | '50:50';
   nkp_akhir: number | null;
   rating_hasil_kerja: string | null;
   rating_perilaku_kerja: string | null;
   predikat_kinerja: string | null;
   status: string;
+}
+
+export type PerformanceFormula = '70:30' | '90:10' | '50:50';
+export type PerformanceRecordSourceMode = 'reference' | 'manual';
+export type PerformanceRecordMutationRequest = Omit<
+  PerformanceRecord,
+  'nkp_perhitungan' | 'status_nkp_perhitungan' | 'nkp_akhir' | 'status'
+> & {
+  period: string;
+  source_mode: PerformanceRecordSourceMode;
+};
+
+export interface PerformanceRecordMutationResponse {
+  period: string;
+  record: PerformanceRecord;
+  changed: boolean;
+}
+
+export interface PerformanceReferenceEmployee {
+  period: string;
+  employee_source: PerformanceEmployeeSource;
+  nip: string;
+  nama: string;
+  unit_eselon_ii: string;
+  unit_eselon_iii: string;
+  unit_eselon_iv: string;
+  eselon: string;
+  unit_kerja_id: number | null;
+}
+
+export interface PerformanceFormulaRestoreResult {
+  period: string;
+  record_count: number;
+  changed_count: number;
+}
+
+export interface PerformanceRecordAuditEntry {
+  id: number;
+  period: string;
+  nip: string;
+  old_nip: string | null;
+  action: 'created' | 'updated' | 'formula_reset';
+  changes: Record<string, { old: unknown; new: unknown }>;
+  changed_by_user: string;
+  changed_by_name: string;
+  changed_at: string;
 }
 
 export interface PerformanceRecordsResponse {
@@ -652,6 +775,10 @@ export interface PerformanceRecordsResponse {
   records: PerformanceRecord[];
   filter_options: Partial<Record<keyof PerformanceRecord, string[]>>;
   numeric_ranges: Partial<Record<keyof PerformanceRecord, [number | null, number | null]>>;
+}
+
+export interface PerformanceRecordFilterOptions {
+  filter_options: Partial<Record<keyof PerformanceRecord, string[]>>;
 }
 
 export interface WildcardCompareDifference {
@@ -751,6 +878,20 @@ export interface PbnDashboardPeopleResponse {
     Homebase?: string | null;
     'Rumpun Pendidikan'?: string | null;
   }>;
+}
+
+export interface PbnDashboardRetirementPerson {
+  nip: string | null;
+  nama_gelar: string | null;
+  unit_eselon_ii: string | null;
+  jabatan: string | null;
+  age: string;
+}
+
+export interface PbnDashboardRetirementPeopleResponse {
+  dataset_id: string;
+  sheet_name: string;
+  people: PbnDashboardRetirementPerson[];
 }
 
 export interface RemoveDuplicatesResponse {

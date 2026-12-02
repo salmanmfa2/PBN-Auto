@@ -49,6 +49,31 @@ const themeOptions: Array<{
 
 const PATCH_NOTES = [
   {
+    version: '1.6.0',
+    label: '1.6.0',
+    items: [
+      'Bahan Pendukung MPK menjadi pustaka tautan dokumen dengan dokumen baru, version control v1/v2/v3, cluster Mutasi, Kinerja, Grading, Research, IT, atau nama kustom.',
+      'Setiap versi memiliki tautan dan tanggal Last Updates independen; edit versi hanya memperbarui versi yang dipilih.',
+      'Dokumen dapat dicari, difilter berdasarkan cluster/status, diarsipkan beserta seluruh versinya, dipulihkan, atau dihapus permanen.',
+      'Mode High Security Encryption membutuhkan Password dan Konfirmasi Password. Password disimpan sebagai hash Argon2 dan tautan dienkripsi. Edit, Refresh Last Updates, Version Control, hapus, arsip, pulihkan, dan hapus permanen juga memerlukan password saat ini; password lupa tidak dapat dipulihkan atau ditampilkan kembali.',
+      'Penghapusan versi menghapus baris terpilih lalu menata ulang nomor versi aktif.',
+    ],
+  },
+  {
+    version: '1.5.3',
+    label: '1.5.3',
+    items: [
+      'Daftar Pegawai menambahkan Formula Used per record dengan pilihan 70:30, 90:10, dan 50:50; bobot terpilih dipakai bersama untuk NKP Perhitungan dan NKP Akhir. Eselon II.A/III.A memakai default 50:50 jika NKO < NKP Awal, atau 90:10 jika NKO > NKP Awal; pilihan tetap dapat diubah.',
+      'Filter Overview Analisis Kinerja menggunakan dropdown checkbox untuk memilih beberapa Unit Eselon II, III, IV, dan Eselon sekaligus.',
+      'Daftar Pegawai menyesuaikan lebar filter dan slider dengan lebar kolom. Unit Eselon II menampilkan jumlah serta persentase pegawai dengan NPK tepat 120.',
+      'Lite View Daftar Pegawai menampilkan NPK. Unit Eselon II menampilkan NPK Maksimal (jumlah) di Full View dan NPK Maksimal (%) di Lite View; keduanya diurutkan berdasarkan nilai pada kolom.',
+      'Pegawai dapat ditambahkan dari sumber referensi yang tersimpan pada dataset periode atau diinput manual, serta diedit sebagai snapshot independen per periode.',
+      'Pilihan kategori memakai opsi yang sudah ada pada periode terkait dan tetap menerima nilai kustom. NIP duplikat dalam satu periode ditolak.',
+      'Perubahan record dan pemulihan formula dicatat bersama pengguna, waktu, serta nilai lama dan baru. Pemulihan formula hanya berlaku pada periode yang dipilih.',
+      'Migrasi mempertahankan skor unggahan yang ada; skor turunan dihitung ulang saat record diedit atau formula periode dipulihkan.',
+    ],
+  },
+  {
     version: '1.5.2',
     label: '1.5.2 (Planned)',
     items: [
@@ -144,7 +169,7 @@ const PATCH_NOTES = [
       'Generate Bahan Baperjakat menggabungkan template 4 orang untuk kategori Mutasi dan template 3 orang untuk kategori Promosi.',
       'Akun web dengan peran Guest, User, Admin, dan Super Admin; sesi login berlaku satu jam dan workspace Admin menyediakan pengelolaan akun.',
       'Manajemen Plt./Plh. web dengan monitoring, status masa kerja, notifikasi, dan ekspor Excel yang dibatasi berdasarkan peran.',
-      'Menu Analisis Kinerja DJPb, Bahan Pendukung MPK, dan Simulasi Mutasi masih berstatus On development.',
+      'Menu Simulasi Mutasi masih berstatus On development.',
       'Toolbar memiliki jam WIB yang dapat digeser, pilihan tema Default/Dark/Light tersimpan per pengguna, serta kontrol tampil/sembunyikan untuk tombol utilitas.',
       'Groq chat web dengan format Markdown, tombol hapus percakapan, dan instruksi agar tidak mengarang fitur yang belum dikonfirmasi.',
       'Fitur akun, monitoring, menu tambahan, preferensi pengguna, dan chat ini khusus web; desktop tetap hanya memiliki menu PBN Analytics dan Insight Hub tanpa login.',
@@ -251,7 +276,7 @@ export function AppToolbar() {
   const [sessionRemainingSeconds, setSessionRemainingSeconds] = useState<number | null>(null);
   const [sessionRefreshing, setSessionRefreshing] = useState(false);
   const [activeDialog, setActiveDialog] = useState<ToolbarDialog>(null);
-  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.5.2');
+  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.6.0');
   const [apiTestState, setApiTestState] = useState<ApiTestState>('idle');
   const [apiDiagnostics, setApiDiagnostics] = useState<apiClient.ApiDiagnostic[]>([]);
   const [apiElapsedMs, setApiElapsedMs] = useState<number | null>(null);
@@ -801,10 +826,10 @@ export function AppToolbar() {
               </ToolbarActionButton>
 
               <ToolbarActionButton
-                tooltip="Patch Notes (v1.5.2)"
+                tooltip="Patch Notes (v1.6.0)"
                 ariaLabel="Buka Patch Notes"
                 onClick={() => {
-                  setSelectedPatchVersion('1.5.2');
+                  setSelectedPatchVersion('1.6.0');
                   setActiveDialog('patch');
                 }}
               >

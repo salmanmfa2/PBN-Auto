@@ -46,12 +46,29 @@ export function UnitMetricCells({
       </span>
     </td>
   );
+  const npkMaximalCountCell = (
+    <td
+      className="px-3 py-3 font-mono tabular-nums"
+      title="Jumlah pegawai dengan NPK tepat 120"
+    >
+      {numberFormatter.format(metrics.npk_maksimal_count)}
+    </td>
+  );
+  const npkMaximalPercentageCell = (
+    <td
+      className="px-3 py-3 font-mono tabular-nums"
+      title="Persentase pegawai dengan NPK tepat 120 dari jumlah pegawai unit"
+    >
+      {formatNumber(metrics.npk_maksimal_percentage)}%
+    </td>
+  );
 
   if (liteView) {
     return (
       <>
         <td className="px-3 py-3 font-mono tabular-nums">{numberFormatter.format(metrics.employee_count)}</td>
         <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_npk)}</td>
+        {npkMaximalPercentageCell}
         <td className="px-3 py-3 font-mono tabular-nums">
           <span className="font-semibold text-slate-100">{numberFormatter.format(metrics.correction.count)}</span>
           <span className="ml-1.5 text-[11px] text-slate-400">
@@ -75,6 +92,8 @@ export function UnitMetricCells({
     <>
       <td className="px-3 py-3 font-mono tabular-nums">{numberFormatter.format(metrics.employee_count)}</td>
       <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_npk)}</td>
+      {npkMaximalCountCell}
+      {npkMaximalPercentageCell}
       <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_nhk)}</td>
       <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_nkp_awal)}</td>
       <td className="px-3 py-3 font-mono tabular-nums">{formatNumber(metrics.average_nko)}</td>
@@ -152,6 +171,8 @@ export function OverviewComparisonDetail({
 const UNIT_COMPARISON_LABELS: Record<string, string> = {
   employee_count: 'Jumlah pegawai',
   average_npk: 'Rata-rata NPK',
+  npk_maksimal_count: 'NPK maksimal · jumlah pegawai',
+  npk_maksimal_percentage: 'NPK maksimal · persentase pegawai',
   average_nhk: 'Rata-rata NHK',
   average_nkp_awal: 'Rata-rata NKP awal',
   average_nko: 'Rata-rata NKO',

@@ -90,6 +90,7 @@ def _performance_record_data(
             or UNIDENTIFIED
         ),
         "eselon": employee.get("eselon", "").strip() or record.eselon or UNIDENTIFIED,
+        "unit_kerja_id": record.unit_kerja_id,
         "nhk": _format_decimal(record.nhk),
         "npk": _format_decimal(record.npk),
         "nhk_kalibrasi": _format_decimal(record.nhk_kalibrasi),
@@ -97,6 +98,7 @@ def _performance_record_data(
         "nkp_awal": _format_decimal(record.nkp_awal),
         "nkp_perhitungan": _format_decimal(record.nkp_perhitungan),
         "status_nkp_perhitungan": record.status_nkp_perhitungan,
+        "formula_used": record.formula_used,
         "rating_hasil_kerja_awal": record.rating_hasil_kerja_awal,
         "rating_perilaku_kerja_awal": record.rating_perilaku_kerja_awal,
         "predikat_kinerja_awal": record.predikat_kinerja_awal,

@@ -116,9 +116,10 @@ const features: Feature[] = [
     title: 'Bahan Pendukung MPK',
     subtitle: 'Pustaka bahan rapat dan pemantauan progres kelengkapan dokumen',
     group: 'Operasional',
-    status: 'dev',
+    status: 'ready',
     icon: 'folder',
-    placeholder: true,
+    path: '/bahan-pendukung-mpk',
+    isNew: true,
   },
   {
     key: 'simulasi-mutasi',
@@ -787,7 +788,7 @@ export default function LandingPage() {
           </div>
         )}
 
-        <p className="mt-12 text-xs text-slate-400">MPK Workspace v1.5.2</p>
+        <p className="mt-12 text-xs text-slate-400">MPK Workspace v1.6.0</p>
       </div>
 
       {/* Experimental Passcode Modal */}

@@ -32,6 +32,10 @@ This note describes the planned scope for Web 1.5.2. Web 1.5.1 remains finalized
 - Show cached Dashboard data immediately during period changes and silently refresh it from the server.
 - Preload adjacent periods only after the active period has loaded, if profiling confirms that the background work is safe.
 - Do not clear all period caches when only one period or correction revision changes.
+- EPRIDE sync applies only nonzero Pride corrections; zero or unmatched NIPs preserve existing corrections.
+- EPRIDE conflicts support individual selection, Accept All Pride, or Ignore All Pride. Accept All uses the most recent submitted Pride value.
+- The sync confirmation preview includes existing/Pride values and can hide matched scores.
+- Correction edit logs are loaded and cached per period. EPRIDE sync clears only the affected period log.
 - Measure cold-period, warm-period, and cached-period switching times before claiming an improvement.
 - Added a `Mining PDF SKEP NKP` tab inside Analisis Kinerja with a Coming Soon development view.
 - Added full-view Unit Eselon II columns for Rata-rata NKO and Rata-rata NKP Perhitungan. They are sourced from `nko` and `nkp_perhitungan` respectively and are included in unit comparison dialogs.
@@ -42,3 +46,7 @@ This note describes the planned scope for Web 1.5.2. Web 1.5.1 remains finalized
 - Verify stale-cache prevention after manual correction, batch correction, undo, upload, delete, and EPRIDE synchronization.
 - Confirm that period switching no longer refreshes inactive tabs.
 - Report measured performance results only after baseline and post-change timing are available.
+
+## UI Improvement
+- Admin Page UI refinement
+- Removing UI inconsistencies in `Analisis Kinerja` and `PBN Analytics`

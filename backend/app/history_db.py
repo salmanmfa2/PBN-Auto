@@ -116,6 +116,56 @@ def _migrate_performance_schema(database_engine: Engine | None = None) -> None:
                 )
             )
 
+    record_columns = {
+        column["name"]
+        for column in inspect(database_engine).get_columns(record_table.name)
+    }
+    if "formula_used" not in record_columns:
+        if database_engine.dialect.name not in {"mysql", "mariadb", "sqlite"}:
+            raise RuntimeError(
+                f"Cannot add Formula Used data on {database_engine.dialect.name}."
+            )
+        with database_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE performance_kinerja_records "
+                    "ADD COLUMN formula_used VARCHAR(5) NOT NULL DEFAULT '90:10'"
+                )
+            )
+            migrated_columns = {
+                column["name"]
+                for column in inspect(connection).get_columns(record_table.name)
+            }
+            if {"nkp_awal", "nko"}.issubset(migrated_columns):
+                adjusted_nkp_awal = "nkp_awal"
+                if "nilai_hukuman_disiplin" in migrated_columns:
+                    adjusted_nkp_awal += (
+                        " - ABS(COALESCE(nilai_hukuman_disiplin, 0))"
+                    )
+                if "nilai_dampak_pelanggaran_disiplin" in migrated_columns:
+                    adjusted_nkp_awal += (
+                        " - ABS(COALESCE(nilai_dampak_pelanggaran_disiplin, 0))"
+                    )
+                if "nilai_koreksi" in migrated_columns:
+                    adjusted_nkp_awal += " + COALESCE(nilai_koreksi, 0)"
+                eselon_formula_case = ""
+                if "eselon" in migrated_columns:
+                    eselon_formula_case = (
+                        "WHEN UPPER(TRIM(COALESCE(eselon, ''))) "
+                        "IN ('II.A', 'III.A') THEN "
+                        "CASE WHEN nko < nkp_awal THEN '50:50' "
+                        "ELSE '90:10' END "
+                    )
+                connection.execute(
+                    text(
+                        "UPDATE performance_kinerja_records "
+                        "SET formula_used = CASE "
+                        f"{eselon_formula_case}"
+                        f"WHEN {adjusted_nkp_awal} > nko THEN '70:30' "
+                        "ELSE '90:10' END"
+                    )
+                )
+
     dataset_table = PerformanceKinerjaDataset.__table__
     dataset_columns = {
         column["name"]
@@ -131,6 +181,19 @@ def _migrate_performance_schema(database_engine: Engine | None = None) -> None:
                 text(
                     "ALTER TABLE performance_kinerja_datasets "
                     "ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"
+                )
+            )
+    if "employee_source" not in dataset_columns:
+        if database_engine.dialect.name not in {"mysql", "mariadb", "sqlite"}:
+            raise RuntimeError(
+                f"Cannot add employee reference source data on {database_engine.dialect.name}."
+            )
+        with database_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE performance_kinerja_datasets "
+                    "ADD COLUMN employee_source VARCHAR(100) "
+                    "NOT NULL DEFAULT 'fetch_pbnopen'"
                 )
             )
 
@@ -424,6 +487,7 @@ def init_history_db() -> None:
     from app.models.dataset_file import DatasetFile  # noqa: F401
     from app.models.dataset_run import DatasetRun  # noqa: F401
     from app.models.menu_access import MenuAccessPolicy  # noqa: F401
+    from app.models.mpk_document import MpkDocument  # noqa: F401
     from app.models.mutation_analysis import (  # noqa: F401
         MutationAnalysisWorkspace,
         MutationAnalysisWorkspaceDataset,
@@ -433,6 +497,7 @@ def init_history_db() -> None:
         PerformanceCorrectionEditLog,
         PerformanceKinerjaDataset,
         PerformanceKinerjaInsight,
+        PerformanceKinerjaRecordAudit,
         PerformanceKinerjaRecord,
     )
     from app.models.pelantikan_agenda import (  # noqa: F401
@@ -580,5 +645,30 @@ def init_history_db() -> None:
                 text(
                     "ALTER TABLE plt_plh_monitoring_records "
                     "ADD COLUMN pejabat_pengganti_nip VARCHAR(32) NULL"
+                )
+            )
+
+    mpk_columns = {
+        column["name"]
+        for column in inspect(engine).get_columns("mpk_documents")
+    }
+    if "document_password_hash" not in mpk_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE mpk_documents "
+                    "ADD COLUMN document_password_hash TEXT NULL"
+                )
+            )
+    mpk_columns = {
+        column["name"]
+        for column in inspect(engine).get_columns("mpk_documents")
+    }
+    if "high_security_encryption" not in mpk_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE mpk_documents "
+                    "ADD COLUMN high_security_encryption BOOLEAN NOT NULL DEFAULT FALSE"
                 )
             )

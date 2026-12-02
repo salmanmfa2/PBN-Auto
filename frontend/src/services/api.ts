@@ -13,9 +13,15 @@ import type {
   PbnDashboardFilters,
   PbnDashboardPeopleResponse,
   PbnDashboardResponse,
+  PbnDashboardRetirementPeopleResponse,
   PltPlhMonitoringRecord,
   PltPlhEmployeeOption,
   PltPlhRecordFields,
+  MpkDocumentRecord,
+  MpkDocumentFields,
+  MpkDocumentVersionFields,
+  MpkDocumentListResponse,
+  MpkDocumentStatusFilter,
   AdminUserPayload,
   AdminUserUpdatePayload,
   AuthRegistrationPayload,
@@ -46,6 +52,12 @@ import type {
   PerformanceInsight,
   PerformanceRecord,
   PerformanceRecordsResponse,
+  PerformanceRecordFilterOptions,
+  PerformanceRecordMutationRequest,
+  PerformanceRecordMutationResponse,
+  PerformanceReferenceEmployee,
+  PerformanceFormulaRestoreResult,
+  PerformanceRecordAuditEntry,
   WildcardCompareResponse,
   PerformanceEmployeeSource,
   PerformanceEmployeeSourceOption,
@@ -744,11 +756,11 @@ export async function getPerformanceAnalysis(
 }
 
 export async function getPerformanceDashboard(
-  unitEselonII: string,
+  unitEselonII: string[],
   eselons: string[],
   period?: string,
-  unitEselonIII?: string,
-  unitEselonIV?: string,
+  unitEselonIII?: string[],
+  unitEselonIV?: string[],
   unitAnalysisEselon?: string,
 ): Promise<PerformanceDashboardResponse> {
   try {
@@ -756,9 +768,9 @@ export async function getPerformanceDashboard(
       '/performance/dashboard',
       {
         params: {
-          unit_eselon_ii: unitEselonII || undefined,
-          unit_eselon_iii: unitEselonIII || undefined,
-          unit_eselon_iv: unitEselonIV || undefined,
+          unit_eselon_ii: unitEselonII,
+          unit_eselon_iii: unitEselonIII,
+          unit_eselon_iv: unitEselonIV,
           unit_eselon: unitAnalysisEselon || undefined,
           eselon: eselons,
           period,
@@ -903,6 +915,94 @@ export async function getPerformanceRecords(
   }
 }
 
+export async function getPerformanceRecordFilterOptions(
+  period: string,
+): Promise<PerformanceRecordFilterOptions> {
+  try {
+    const { data } = await api.get<PerformanceRecordFilterOptions>(
+      '/performance/records/options',
+      { params: { period } },
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function getPerformanceRecordAudit(
+  period: string,
+  nip: string,
+  page = 1,
+  pageSize = 50,
+): Promise<PerformanceRecordAuditEntry[]> {
+  try {
+    const { data } = await api.get<{ records: PerformanceRecordAuditEntry[] }>(
+      `/performance/records/${encodeURIComponent(nip)}/audit`,
+      { params: { period, page, page_size: pageSize } },
+    );
+    return data.records;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function getPerformanceReferenceEmployee(
+  period: string,
+  nip: string,
+): Promise<PerformanceReferenceEmployee> {
+  try {
+    const { data } = await api.get<PerformanceReferenceEmployee>(
+      `/performance/records/reference/${encodeURIComponent(nip)}`,
+      { params: { period } },
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function createPerformanceRecord(
+  request: PerformanceRecordMutationRequest,
+): Promise<PerformanceRecordMutationResponse> {
+  try {
+    const { data } = await api.post<PerformanceRecordMutationResponse>(
+      '/performance/records',
+      request,
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function updatePerformanceRecord(
+  currentNip: string,
+  request: PerformanceRecordMutationRequest,
+): Promise<PerformanceRecordMutationResponse> {
+  try {
+    const { data } = await api.put<PerformanceRecordMutationResponse>(
+      `/performance/records/${encodeURIComponent(currentNip)}`,
+      request,
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function restorePerformancePeriodFormulas(
+  period: string,
+): Promise<PerformanceFormulaRestoreResult> {
+  try {
+    const { data } = await api.post<PerformanceFormulaRestoreResult>(
+      `/performance/datasets/${encodeURIComponent(period)}/restore-formula`,
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
 export async function updatePerformanceCorrection(
   request: PerformanceCorrectionEditRequest,
 ): Promise<PerformanceCorrectionEditResult> {
@@ -951,11 +1051,12 @@ export async function batchUpdatePerformanceCorrections(
 export async function getPerformanceCorrectionEditLog(
   page: number,
   pageSize: number,
+  period?: string,
 ): Promise<PerformanceCorrectionEditLogPage> {
   try {
     const { data } = await api.get<PerformanceCorrectionEditLogPage>(
       '/performance/corrections/edit-log',
-      { params: { page, page_size: pageSize } },
+      { params: { page, page_size: pageSize, period } },
     );
     return data;
   } catch (error) {
@@ -1026,11 +1127,15 @@ export async function syncPerformanceCorrections(
   sourceYear: number,
   sourceTw: number,
   conflictResolutions: Record<string, string>,
+  conflictAction?: 'accept_all' | 'ignore_all',
 ): Promise<PerformanceCorrectionSyncResult> {
   try {
     const { data } = await api.post<PerformanceCorrectionSyncResult>(
       '/performance/adjustments/sync',
-      { conflict_resolutions: conflictResolutions },
+      {
+        conflict_resolutions: conflictResolutions,
+        conflict_action: conflictAction ?? null,
+      },
       { params: { period, source_year: sourceYear, source_tw: sourceTw } },
     );
     return data;
@@ -1335,6 +1440,118 @@ export async function setPltPlhRecordActive(
 
 export async function deletePltPlhRecord(recordId: number): Promise<void> {
   await api.delete(`/plt-plh/records/${recordId}`);
+}
+
+export async function getMpkDocuments(params: {
+  search?: string;
+  cluster?: string;
+  status?: MpkDocumentStatusFilter;
+  page?: number;
+  page_size?: number;
+} = {}): Promise<MpkDocumentListResponse> {
+  const { data } = await api.get<MpkDocumentListResponse>('/mpk-documents', {
+    params,
+  });
+  return data;
+}
+
+export async function createMpkDocument(
+  fields: MpkDocumentFields,
+): Promise<MpkDocumentRecord> {
+  const { data } = await api.post<MpkDocumentRecord>('/mpk-documents', {
+    ...fields,
+    description: fields.description.trim() || null,
+    custom_cluster: fields.cluster === 'Other'
+      ? fields.custom_cluster.trim()
+      : null,
+  });
+  return data;
+}
+
+export async function createMpkDocumentVersion(
+  fields: MpkDocumentVersionFields,
+): Promise<MpkDocumentRecord> {
+  const { data } = await api.post<MpkDocumentRecord>(
+    '/mpk-documents/versions',
+    fields,
+  );
+  return data;
+}
+
+export async function updateMpkDocument(
+  documentId: number,
+  fields: MpkDocumentFields,
+): Promise<MpkDocumentRecord> {
+  const { data } = await api.put<MpkDocumentRecord>(`/mpk-documents/${documentId}`, {
+    ...fields,
+    description: fields.description.trim() || null,
+    custom_cluster: fields.cluster === 'Other'
+      ? fields.custom_cluster.trim()
+      : null,
+  });
+  return data;
+}
+
+export async function archiveMpkDocument(
+  documentId: number,
+  password: string | null = null,
+): Promise<MpkDocumentRecord> {
+  const { data } = await api.post<MpkDocumentRecord>(
+    `/mpk-documents/${documentId}/archive`,
+    { password },
+  );
+  return data;
+}
+
+export async function restoreMpkDocument(
+  documentId: number,
+  password: string | null = null,
+): Promise<MpkDocumentRecord> {
+  const { data } = await api.post<MpkDocumentRecord>(
+    `/mpk-documents/${documentId}/restore`,
+    { password },
+  );
+  return data;
+}
+
+export async function deleteMpkDocumentVersion(
+  documentId: number,
+  password: string | null = null,
+): Promise<void> {
+  await api.delete(`/mpk-documents/${documentId}`, {
+    data: { password },
+  });
+}
+
+export async function permanentlyDeleteMpkDocument(
+  documentId: number,
+  password: string | null = null,
+): Promise<void> {
+  await api.delete(`/mpk-documents/${documentId}/permanent`, {
+    data: { password },
+  });
+}
+
+export async function openMpkDocument(
+  documentId: number,
+  password: string,
+): Promise<{ document_url: string }> {
+  const { data } = await api.post<{ document_url: string }>(
+    `/mpk-documents/${documentId}/open`,
+    { password: password || null },
+  );
+  return data;
+}
+
+export async function refreshMpkDocument(
+  documentId: number,
+  password: string | null = null,
+): Promise<MpkDocumentRecord> {
+  const { data } = await api.post<MpkDocumentRecord>(
+    `/mpk-documents/${documentId}/refresh`,
+    { password },
+  );
+  return data;
 }
 
 export async function downloadPltPlhRecords(): Promise<void> {
@@ -1649,6 +1866,16 @@ export async function getPbnOpenDatabaseDashboardPeople(
 ): Promise<PbnDashboardPeopleResponse> {
   const { data } = await api.post<PbnDashboardPeopleResponse>(
     '/insights-beta/pbn/dashboard/people',
+    filters
+  );
+  return data;
+}
+
+export async function getPbnOpenDatabaseRetirementPeople(
+  filters: PbnDashboardFilters
+): Promise<PbnDashboardRetirementPeopleResponse> {
+  const { data } = await api.post<PbnDashboardRetirementPeopleResponse>(
+    '/insights-beta/pbn/dashboard/retirement-people',
     filters
   );
   return data;

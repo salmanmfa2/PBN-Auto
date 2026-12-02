@@ -60,7 +60,8 @@ class ChatServiceTests(unittest.TestCase):
         self.assertIn("supports quarterly comparisons", system_prompt)
         self.assertNotIn("upload Excel adjustments", system_prompt)
         self.assertNotIn("does not retain previous quarters", system_prompt)
-        self.assertIn("Bahan Pendukung MPK and Simulasi Mutasi remain web placeholder", system_prompt)
+        self.assertIn("Bahan Pendukung MPK is a web document library", system_prompt)
+        self.assertIn("Simulasi Mutasi remains", system_prompt)
         self.assertIn("Summary PDF by Groq is an", system_prompt)
         self.assertIn("Desktop navigation has only PBN Analytics and Insight Hub", system_prompt)
         self.assertIn(

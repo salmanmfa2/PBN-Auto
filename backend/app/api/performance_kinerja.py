@@ -17,6 +17,11 @@ from app.schemas.performance_kinerja import (
     PerformanceInsightRead,
     PerformanceInsightUpdate,
     PerformanceRecordsResponse,
+    PerformanceRecordMutationRequest,
+    PerformanceRecordMutationResponse,
+    PerformanceReferenceEmployeeRead,
+    PerformanceFormulaRestoreResult,
+    PerformanceKinerjaRecordAuditPage,
     PerformanceEmployeeSource,
     PerformanceCorrectionSourceYear,
     PerformanceCorrectionSyncRequest,
@@ -34,6 +39,7 @@ from app.services.kinerja import (
     dashboard as kinerja_dashboard,
     exports as kinerja_exports,
     records as kinerja_records,
+    record_management as kinerja_record_management,
     uploads as kinerja_uploads,
 )
 
@@ -107,9 +113,9 @@ def get_performance_analysis(
 
 @router.get("/dashboard", response_model=PerformanceDashboardResponse)
 def get_performance_dashboard(
-    unit_eselon_ii: str | None = None,
-    unit_eselon_iii: str | None = None,
-    unit_eselon_iv: str | None = None,
+    unit_eselon_ii: list[str] = Query(default=[]),
+    unit_eselon_iii: list[str] = Query(default=[]),
+    unit_eselon_iv: list[str] = Query(default=[]),
     unit_eselon: str | None = None,
     eselon: list[str] = Query(default=[]),
     period: str | None = Query(default=None, max_length=7),
@@ -209,6 +215,159 @@ def get_performance_records(
         raise _validation_error(exc) from exc
     except (RuntimeError, SQLAlchemyError) as exc:
         raise _database_error("Could not load the performance data table.") from exc
+
+
+@router.get(
+    "/records/options",
+    dependencies=[Depends(require_menu_access("analisis-kinerja", "edit"))],
+)
+def get_performance_record_filter_options(
+    period: str = Query(..., min_length=7, max_length=7),
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return {
+            "filter_options": kinerja_records.get_record_filter_options(db, period)
+        }
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not load period record categories.") from exc
+
+
+@router.get(
+    "/records/reference/{nip}",
+    response_model=PerformanceReferenceEmployeeRead,
+    dependencies=[Depends(require_menu_access("analisis-kinerja", "edit"))],
+)
+def get_performance_reference_employee(
+    nip: str,
+    period: str = Query(..., min_length=7, max_length=7),
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_record_management.lookup_reference_employee_for_period(
+            db,
+            period,
+            nip,
+        )
+    except kinerja_record_management.PerformanceRecordNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not look up the employee in the period reference source.") from exc
+
+
+@router.post(
+    "/records",
+    response_model=PerformanceRecordMutationResponse,
+    dependencies=[Depends(require_menu_access("analisis-kinerja", "edit"))],
+)
+def create_performance_record(
+    request: PerformanceRecordMutationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_record_management.create_record(
+            db,
+            request,
+            changed_by_user=user.user,
+            changed_by_name=user.name,
+        )
+    except kinerja_record_management.PerformanceRecordNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except kinerja_record_management.PerformanceRecordConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not add the performance record.") from exc
+
+
+@router.put(
+    "/records/{nip}",
+    response_model=PerformanceRecordMutationResponse,
+    dependencies=[Depends(require_menu_access("analisis-kinerja", "edit"))],
+)
+def update_performance_record(
+    nip: str,
+    request: PerformanceRecordMutationRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_record_management.update_record(
+            db,
+            request.period,
+            nip,
+            request,
+            changed_by_user=user.user,
+            changed_by_name=user.name,
+        )
+    except kinerja_record_management.PerformanceRecordNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except kinerja_record_management.PerformanceRecordConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not update the performance record.") from exc
+
+
+@router.post(
+    "/datasets/{period}/restore-formula",
+    response_model=PerformanceFormulaRestoreResult,
+    dependencies=[Depends(require_menu_access("analisis-kinerja", "edit"))],
+)
+def restore_performance_period_formulas(
+    period: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_record_management.restore_period_formulas(
+            db,
+            period,
+            changed_by_user=user.user,
+            changed_by_name=user.name,
+        )
+    except kinerja_record_management.PerformanceRecordNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not restore the period's original formulas.") from exc
+
+
+@router.get(
+    "/records/{nip}/audit",
+    response_model=PerformanceKinerjaRecordAuditPage,
+    dependencies=[Depends(require_menu_access("analisis-kinerja", "edit"))],
+)
+def get_performance_record_audit(
+    nip: str,
+    period: str = Query(..., min_length=7, max_length=7),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_record_management.get_record_audit_log(
+            db,
+            period,
+            nip,
+            page,
+            page_size,
+        )
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except SQLAlchemyError as exc:
+        raise _database_error("Could not load the record audit history.") from exc
 
 
 @router.delete("/datasets/{period}", status_code=204)
@@ -469,6 +628,7 @@ def sync_performance_adjustments(
             source_year,
             source_tw,
             request.conflict_resolutions,
+            request.conflict_action,
         )
     except ValueError as exc:
         raise _validation_error(exc) from exc

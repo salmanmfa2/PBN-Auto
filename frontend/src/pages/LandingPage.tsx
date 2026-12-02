@@ -117,9 +117,10 @@ const features: Feature[] = [
     title: 'Bahan Pendukung MPK',
     subtitle: 'Pustaka bahan rapat dan pemantauan progres kelengkapan dokumen',
     group: 'Operasional',
-    status: 'dev',
+    status: 'ready',
     icon: 'folder',
-    placeholder: true,
+    path: '/bahan-pendukung-mpk',
+    isNew: true,
   },
   {
     key: 'simulasi-mutasi',
@@ -810,7 +811,7 @@ export default function LandingPage() {
             <div>
               <div className="mb-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-brand-400/35 bg-brand-500/15 px-3 py-1 text-xs font-medium text-sky-200 backdrop-blur-xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span>MPK Workspace · v1.5.2</span>
+                <span>MPK Workspace · v1.6.0</span>
                 <span className="text-slate-500">|</span>
                 <span className="text-slate-200">{getWibDateLabel()}</span>
               </div>

@@ -30,10 +30,12 @@ import type {
   PerformanceUploadValidation,
   WildcardCompareResponse,
   PerformanceEmployeeSourceOption,
+  PerformanceRecordMutationResponse,
 } from '../types';
 import { Spinner } from '../components/Spinner';
 import { Histogram, StatusDistribution } from '../components/performance/PerformanceVisuals';
 import { OverviewComparisonDetail, UnitComparisonDialog, UnitComparisonButton, UnitMetricCells } from '../components/performance/PerformanceComparisons';
+import { PerformanceRecordEditor } from '../components/performance/PerformanceRecordEditor';
 
 const PERFORMANCE_GUIDE_PDF_URL = new URL(
   '../assets/Panduan_Modul_Analisis_Kinerja_DJPb_v2.pdf',
@@ -49,6 +51,7 @@ import {
 } from '../services/performanceCache';
 
 const RECORD_PAGE_SIZE = 50;
+const RECORD_ACTION_COLUMN_WIDTH = 84;
 const PERFORMANCE_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'units', label: 'Unit Eselon II' },
@@ -74,6 +77,8 @@ type UnitColumnKey =
   | 'unit'
   | 'employeeCount'
   | 'averageNpk'
+  | 'npkMaximal'
+  | 'npkMaximalPercentage'
   | 'averageNhk'
   | 'averageNkpAwal'
   | 'averageNko'
@@ -115,6 +120,8 @@ const UNIT_COLUMN_DEFINITIONS: UnitColumnDefinition[] = [
   { key: 'unit', label: 'Unit', minWidth: 180, lite: true, expansionWeight: 0.45 },
   { key: 'employeeCount', label: 'Pegawai', minWidth: 80, lite: true, expansionWeight: 0.05, sortValue: (metrics) => metrics.employee_count },
   { key: 'averageNpk', label: 'Rata-rata NPK', minWidth: 100, lite: true, expansionWeight: 0.05, sortValue: (metrics) => metrics.average_npk },
+  { key: 'npkMaximal', label: 'NPK Maksimal', minWidth: 125, lite: false, sortValue: (metrics) => metrics.npk_maksimal_count },
+  { key: 'npkMaximalPercentage', label: 'NPK Maksimal (%)', minWidth: 145, lite: true, expansionWeight: 0.1, sortValue: (metrics) => metrics.npk_maksimal_percentage },
   { key: 'averageNhk', label: 'Rata-rata NHK', minWidth: 100, lite: false, expansionWeight: 0.05, sortValue: (metrics) => metrics.average_nhk },
   { key: 'averageNkpAwal', label: 'Rata-rata NKP Awal', minWidth: 120, lite: false, sortValue: (metrics) => metrics.average_nkp_awal },
   { key: 'averageNko', label: 'Rata-rata NKO', minWidth: 120, lite: false, sortValue: (metrics) => metrics.average_nko },
@@ -144,6 +151,8 @@ function isSortableUnitColumn(
 }
 
 function unitSortValue(metrics: PerformanceUnitMetrics, key: UnitSortKey): number | null {
+  if (key === 'npkMaximal') return metrics.npk_maksimal_count;
+  if (key === 'npkMaximalPercentage') return metrics.npk_maksimal_percentage;
   const column = UNIT_COLUMN_DEFINITIONS.find((item) => item.key === key);
   return column?.sortValue?.(metrics) ?? null;
 }
@@ -229,7 +238,7 @@ function filterUnitHierarchyBySearch(
 }
 
 type UnitColumnWidths = Record<UnitColumnKey, number>;
-type RecordColumnKey = keyof PerformanceRecord;
+type RecordColumnKey = (typeof RECORD_COLUMNS)[number]['key'];
 type RecordColumnWidths = Record<RecordColumnKey, number>;
 const UNIT_COLUMN_WIDTHS_STORAGE_KEY = 'pbn.performance.unit-column-widths';
 const MAX_UNIT_COLUMN_WIDTH = 640;
@@ -239,6 +248,8 @@ const DEFAULT_UNIT_COLUMN_WIDTHS: UnitColumnWidths = {
   unit: 250,
   employeeCount: 80,
   averageNpk: 100,
+  npkMaximal: 125,
+  npkMaximalPercentage: 145,
   averageNhk: 100,
   averageNkpAwal: 130,
   averageNko: 120,
@@ -268,6 +279,7 @@ const DEFAULT_RECORD_COLUMN_WIDTHS: RecordColumnWidths = {
   npk: 90,
   nhk_kalibrasi: 120,
   npk_kalibrasi: 120,
+  formula_used: 110,
   nkp_awal: 110,
   rating_hasil_kerja_awal: 220,
   rating_perilaku_kerja_awal: 220,
@@ -285,7 +297,7 @@ const DEFAULT_RECORD_COLUMN_WIDTHS: RecordColumnWidths = {
   predikat_kinerja: 170,
   status: 130,
 };
-const RECORD_COLUMNS: Array<{ key: keyof PerformanceRecord; label: string }> = [
+const RECORD_COLUMNS = [
   { key: 'nama', label: 'Nama' },
   { key: 'nip', label: 'NIP' },
   { key: 'unit_eselon_ii', label: 'Unit Eselon II' },
@@ -305,6 +317,7 @@ const RECORD_COLUMNS: Array<{ key: keyof PerformanceRecord; label: string }> = [
   { key: 'nilai_dampak_perilaku', label: 'Nilai Dampak Perilaku' },
   { key: 'nilai_koreksi', label: 'Nilai Koreksi' },
   { key: 'nko', label: 'NKO' },
+  { key: 'formula_used', label: 'Formula Used' },
   { key: 'nkp_perhitungan', label: 'NKP Perhitungan' },
   { key: 'status_nkp_perhitungan', label: 'Status NKP Perhitungan' },
   { key: 'nkp_akhir', label: 'NKP Akhir' },
@@ -312,26 +325,31 @@ const RECORD_COLUMNS: Array<{ key: keyof PerformanceRecord; label: string }> = [
   { key: 'rating_perilaku_kerja', label: 'Rating Perilaku Kerja' },
   { key: 'predikat_kinerja', label: 'Predikat Kinerja' },
   { key: 'status', label: 'Status' },
-];
+] as const satisfies ReadonlyArray<{
+  key: keyof PerformanceRecord;
+  label: string;
+}>;
 
-function isRecordColumnKey(value: string): value is keyof PerformanceRecord {
+function isRecordColumnKey(value: string): value is RecordColumnKey {
   return RECORD_COLUMNS.some((column) => column.key === value);
 }
 
 function makeDashboardCacheKey(
-  unitEselonII: string,
+  unitEselonII: string[],
   eselons: string[],
   period: string | undefined,
-  unitEselonIII: string,
-  unitEselonIV: string,
+  unitEselonIII: string[],
+  unitEselonIV: string[],
   unitEselon: string,
 ): string {
+  const sortValues = (values: string[]) =>
+    [...values].sort((left, right) => left.localeCompare(right));
   return `dashboard:${period ?? 'none'}:${JSON.stringify({
-    unitEselonII,
-    eselons: [...eselons].sort((left, right) => left.localeCompare(right)),
+    unitEselonII: sortValues(unitEselonII),
+    eselons: sortValues(eselons),
     period: period ?? null,
-    unitEselonIII,
-    unitEselonIV,
+    unitEselonIII: sortValues(unitEselonIII),
+    unitEselonIV: sortValues(unitEselonIV),
     unitEselon,
   })}`;
 }
@@ -351,11 +369,13 @@ function getRelatedPeriodCachePrefixes(period: string): string[] {
 
 const RECORD_LITE_COLUMNS = new Set<keyof PerformanceRecord>([
   'nama',
+  'npk',
   'unit_eselon_ii',
   'eselon',
   'nkp_awal',
   'nilai_koreksi',
   'nko',
+  'formula_used',
   'nkp_perhitungan',
   'status_nkp_perhitungan',
   'nkp_akhir',
@@ -588,6 +608,97 @@ function formatUploadDate(value: string): string {
   }).format(new Date(value));
 }
 
+interface OverviewMultiSelectProps {
+  label: string;
+  options: string[];
+  selected: string[];
+  onChange: (selected: string[]) => void;
+}
+
+function OverviewMultiSelect({
+  label,
+  options,
+  selected,
+  onChange,
+}: OverviewMultiSelectProps) {
+  const visibleOptions = [...new Set([...options, ...selected])]
+    .sort((left, right) => left.localeCompare(right));
+  const allSelected = visibleOptions.length > 0
+    && visibleOptions.every((option) => selected.includes(option));
+  const summary = selected.length === 0 || allSelected
+    ? `Semua ${label}`
+    : `${selected.length} dipilih`;
+
+  const toggleOption = (option: string, checked: boolean) => {
+    onChange(
+      checked
+        ? [...new Set([...selected, option])]
+        : selected.filter((item) => item !== option),
+    );
+  };
+
+  return (
+    <div className="min-w-60 text-xs font-semibold uppercase tracking-wider text-slate-400">
+      <span>{label}</span>
+      <details className="group relative mt-1.5">
+        <summary
+          aria-label={`Filter ${label}: ${summary}`}
+          className="input flex cursor-pointer list-none items-center justify-between gap-2 normal-case [&::-webkit-details-marker]:hidden"
+        >
+          <span className="truncate">{summary}</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            className="size-4 shrink-0 text-slate-400 transition group-open:rotate-180"
+          >
+            <path fillRule="evenodd" d="M5.22 7.47a.75.75 0 0 1 1.06 0L10 11.19l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.53a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
+          </svg>
+        </summary>
+        <div className="absolute left-0 z-40 mt-1 max-h-80 w-full min-w-72 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl">
+          <div className="sticky top-0 z-10 mb-1 flex justify-between gap-2 border-b border-slate-700 bg-slate-900 pb-2">
+            <button
+              type="button"
+              onClick={() => onChange(visibleOptions)}
+              className="rounded px-2 py-1 text-[11px] font-semibold normal-case text-sky-300 hover:bg-slate-800"
+            >
+              Pilih semua
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              disabled={selected.length === 0}
+              className="rounded px-2 py-1 text-[11px] font-semibold normal-case text-slate-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Hapus filter
+            </button>
+          </div>
+          {visibleOptions.length ? (
+            visibleOptions.map((option) => (
+              <label
+                key={option}
+                className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-2 text-xs font-medium normal-case text-slate-200 hover:bg-slate-800/80"
+              >
+                <input
+                  type="checkbox"
+                  checked={selected.includes(option)}
+                  onChange={(event) => toggleOption(option, event.target.checked)}
+                  className="mt-0.5 shrink-0 accent-sky-400"
+                />
+                <span className="break-words">{option}</span>
+              </label>
+            ))
+          ) : (
+            <p className="px-2 py-3 text-xs font-normal normal-case text-slate-500">
+              Tidak ada opsi tersedia.
+            </p>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
+
 export default function PerformanceAnalysisPage() {
   const { user } = useAuth();
   const { canEdit } = useMenuAccess();
@@ -653,10 +764,10 @@ export default function PerformanceAnalysisPage() {
     (total, column) => total + visibleUnitColumnWidths[column.key],
     0,
   );
-  const [selectedUnit, setSelectedUnit] = useState('');
-  const [selectedEselonIII, setSelectedEselonIII] = useState('');
-  const [selectedEselonIV, setSelectedEselonIV] = useState('');
-  const [selectedEselon, setSelectedEselon] = useState('');
+  const [selectedUnit, setSelectedUnit] = useState<string[]>([]);
+  const [selectedEselonIII, setSelectedEselonIII] = useState<string[]>([]);
+  const [selectedEselonIV, setSelectedEselonIV] = useState<string[]>([]);
+  const [selectedEselon, setSelectedEselon] = useState<string[]>([]);
   const [selectedUnitEselon, setSelectedUnitEselon] = useState('');
   const [recordData, setRecordData] = useState<PerformanceRecordsResponse | null>(null);
   const [isLoadingRecords, setIsLoadingRecords] = useState(true);
@@ -715,7 +826,7 @@ export default function PerformanceAnalysisPage() {
     });
   const visibleRecordTableWidth = visibleRecordColumns.reduce(
     (total, column) => total + recordColumnWidths[column.key],
-    0,
+    canEditPerformance ? RECORD_ACTION_COLUMN_WIDTH : 0,
   );
   const [selectedPeriod, setSelectedPeriod] = useState<string | undefined>(
     () => savedViewState?.selectedPeriod ?? undefined,
@@ -723,6 +834,13 @@ export default function PerformanceAnalysisPage() {
   const [datasetDeleteBusyPeriod, setDatasetDeleteBusyPeriod] = useState<string | null>(null);
   const [datasetDeleteError, setDatasetDeleteError] = useState<string | null>(null);
   const [datasetDeleteNotice, setDatasetDeleteNotice] = useState<string | null>(null);
+  const [recordEditorState, setRecordEditorState] = useState<
+    { mode: 'create' } | { mode: 'edit'; record: PerformanceRecord } | null
+  >(null);
+  const [recordMutationNotice, setRecordMutationNotice] = useState<string | null>(null);
+  const [formulaRestoreBusy, setFormulaRestoreBusy] = useState(false);
+  const [formulaRestoreError, setFormulaRestoreError] = useState<string | null>(null);
+  const [formulaRestoreNotice, setFormulaRestoreNotice] = useState<string | null>(null);
   const [correctionEditTarget, setCorrectionEditTarget] = useState<{
     record: PerformanceRecord;
     period: string;
@@ -1063,13 +1181,22 @@ export default function PerformanceAnalysisPage() {
     const fittedWidths = fitRecordColumnWidths(
       recordColumnWidthsRef.current,
       liteColumns,
-      recordTableContainerWidth,
+      Math.max(
+        0,
+        recordTableContainerWidth
+          - (canEditPerformance ? RECORD_ACTION_COLUMN_WIDTH : 0),
+      ),
     );
     autoFitRecordColumnsOnLiteActivation.current = false;
     recordColumnWidthsRef.current = fittedWidths;
     setRecordColumnWidths(fittedWidths);
     persistRecordColumnWidths(fittedWidths);
-  }, [isRecordsLiteView, persistRecordColumnWidths, recordTableContainerWidth]);
+  }, [
+    canEditPerformance,
+    isRecordsLiteView,
+    persistRecordColumnWidths,
+    recordTableContainerWidth,
+  ]);
 
   const toggleRecordsLiteView = () => {
     setIsRecordsLiteView((current) => {
@@ -1103,6 +1230,9 @@ export default function PerformanceAnalysisPage() {
   const [correctionSourceTw, setCorrectionSourceTw] = useState<number | null>(null);
   const [correctionConflictResolutions, setCorrectionConflictResolutions] =
     useState<Record<string, string>>({});
+  const [correctionConflictAction, setCorrectionConflictAction] =
+    useState<'accept_all' | 'ignore_all' | null>(null);
+  const [hideMatchedCorrectionScores, setHideMatchedCorrectionScores] = useState(false);
   const [isDataManagementOpen, setIsDataManagementOpen] = useState(false);
   const [isPerformanceGuideOpen, setIsPerformanceGuideOpen] = useState(false);
   const fullFileInput = useRef<HTMLInputElement>(null);
@@ -1110,6 +1240,7 @@ export default function PerformanceAnalysisPage() {
   const recordFilterTimer = useRef<number | null>(null);
   const recordRequestId = useRef(0);
   const preloadedDashboardPeriodsRef = useRef(new Set<string>());
+  const dashboardPreloadGenerationRef = useRef(0);
 
   useEffect(() => {
     if ((user?.auth_level ?? 0) < 3) return undefined;
@@ -1141,6 +1272,8 @@ export default function PerformanceAnalysisPage() {
     setCorrectionSourceTw(null);
     setCorrectionSyncPreview(null);
     setCorrectionConflictResolutions({});
+    setCorrectionConflictAction(null);
+    setCorrectionConflictAction(null);
     void apiClient.getPerformanceCorrectionSourcePeriods().then((periods) => {
       if (!active) return;
       setCorrectionSourcePeriods(periods);
@@ -1151,6 +1284,7 @@ export default function PerformanceAnalysisPage() {
       );
       setCorrectionSyncPreview(null);
       setCorrectionConflictResolutions({});
+      setCorrectionConflictAction(null);
     }).catch((loadError: unknown) => {
       if (active) setCorrectionSourcePeriodsError(errorMessage(loadError));
     }).finally(() => {
@@ -1205,7 +1339,7 @@ export default function PerformanceAnalysisPage() {
       requestedPeriod === null ? undefined : requestedPeriod ?? selectedPeriod;
     const dashboardCacheKey = makeDashboardCacheKey(
       selectedUnit,
-      selectedEselon ? [selectedEselon] : [],
+      selectedEselon,
       queryPeriod,
       selectedEselonIII,
       selectedEselonIV,
@@ -1235,7 +1369,7 @@ export default function PerformanceAnalysisPage() {
     try {
       const result = await apiClient.getPerformanceDashboard(
         selectedUnit,
-        selectedEselon ? [selectedEselon] : [],
+        selectedEselon,
         queryPeriod,
         selectedEselonIII,
         selectedEselonIV,
@@ -1298,6 +1432,7 @@ export default function PerformanceAnalysisPage() {
 
     let active = true;
     const timer = window.setTimeout(() => {
+      const preloadGeneration = dashboardPreloadGenerationRef.current;
       void Promise.all(
         adjacentPeriods.map(async (period) => {
           if (preloadedDashboardPeriodsRef.current.has(period)) return;
@@ -1305,16 +1440,20 @@ export default function PerformanceAnalysisPage() {
           try {
             const result = await apiClient.getPerformanceDashboard(
               selectedUnit,
-              selectedEselon ? [selectedEselon] : [],
+              selectedEselon,
               period,
               selectedEselonIII,
               selectedEselonIV,
               selectedUnitEselon,
             );
+            if (
+              !active
+              || preloadGeneration !== dashboardPreloadGenerationRef.current
+            ) return;
             if (!active) return;
             const cacheKey = makeDashboardCacheKey(
               selectedUnit,
-              selectedEselon ? [selectedEselon] : [],
+              selectedEselon,
               period,
               selectedEselonIII,
               selectedEselonIV,
@@ -1485,6 +1624,7 @@ export default function PerformanceAnalysisPage() {
   const invalidatePerformanceBrowserCache = useCallback(async (period?: string) => {
     recordRequestId.current += 1;
     correctionLogRequestId.current += 1;
+    dashboardPreloadGenerationRef.current += 1;
     setIsLoadingRecords(false);
     setCorrectionLogLoading(false);
     setCorrectionLogData(null);
@@ -1493,6 +1633,9 @@ export default function PerformanceAnalysisPage() {
     try {
       if (period) {
         const relatedPeriods = getRelatedPeriodCachePrefixes(period);
+        for (const relatedPeriod of relatedPeriods) {
+          preloadedDashboardPeriodsRef.current.delete(relatedPeriod);
+        }
         await Promise.all([
           ...relatedPeriods.map((relatedPeriod) =>
             deletePerformanceCacheEntriesByPrefix(
@@ -1506,7 +1649,7 @@ export default function PerformanceAnalysisPage() {
             )),
           deletePerformanceCacheEntriesByPrefix(
             userCacheKey,
-            'correction-logs:',
+            `correction-logs:${period}:`,
           ),
         ]);
       } else {
@@ -1519,9 +1662,54 @@ export default function PerformanceAnalysisPage() {
     }
   }, [userCacheKey]);
 
+  const handleRecordSaved = useCallback(async (
+    result: PerformanceRecordMutationResponse,
+  ) => {
+    setRecordEditorState(null);
+    setRecordMutationNotice(
+      result.changed
+        ? `Data pegawai ${result.record.nama} berhasil disimpan untuk ${result.period}.`
+        : `Tidak ada perubahan pada data pegawai ${result.record.nama}.`,
+    );
+    await invalidatePerformanceBrowserCache(result.period);
+    await Promise.all([
+      refreshAnalysis(result.period),
+      refreshRecords(result.period),
+    ]);
+  }, [invalidatePerformanceBrowserCache, refreshAnalysis, refreshRecords]);
+
+  const restorePeriodFormulas = async () => {
+    const targetPeriod = recordData?.period ?? analysisPeriod;
+    if (!targetPeriod || formulaRestoreBusy) return;
+    const confirmed = window.confirm(
+      `Pulihkan Formula Used untuk semua pegawai pada ${targetPeriod} ke formula asli? Nilai skor akan dihitung ulang hanya untuk periode ini.`,
+    );
+    if (!confirmed) return;
+
+    setFormulaRestoreBusy(true);
+    setFormulaRestoreError(null);
+    setFormulaRestoreNotice(null);
+    try {
+      const result = await apiClient.restorePerformancePeriodFormulas(targetPeriod);
+      setFormulaRestoreNotice(
+        `Formula Used dipulihkan untuk ${result.changed_count} dari ${result.record_count} pegawai pada ${result.period}.`,
+      );
+      await invalidatePerformanceBrowserCache(targetPeriod);
+      await Promise.all([
+        refreshAnalysis(targetPeriod),
+        refreshRecords(targetPeriod),
+      ]);
+    } catch (restoreError) {
+      setFormulaRestoreError(errorMessage(restoreError));
+    } finally {
+      setFormulaRestoreBusy(false);
+    }
+  };
+
   const refreshCorrectionEditLogs = useCallback(async (page: number) => {
     const requestId = ++correctionLogRequestId.current;
-    const cacheKey = `correction-logs:${page}`;
+    const logPeriod = analysisPeriod ?? undefined;
+    const cacheKey = `correction-logs:${logPeriod ?? 'none'}:${page}`;
     setCorrectionLogPage(page);
     setCorrectionLogLoading(true);
     setCorrectionLogValidated(false);
@@ -1542,7 +1730,11 @@ export default function PerformanceAnalysisPage() {
       }
     }
     try {
-      const result = await apiClient.getPerformanceCorrectionEditLog(page, 50);
+      const result = await apiClient.getPerformanceCorrectionEditLog(
+        page,
+        50,
+        logPeriod,
+      );
       if (requestId === correctionLogRequestId.current) {
         setCorrectionLogData(result);
         setCorrectionLogValidated(true);
@@ -1563,7 +1755,12 @@ export default function PerformanceAnalysisPage() {
         setCorrectionLogLoading(false);
       }
     }
-  }, [userCacheKey]);
+  }, [analysisPeriod, userCacheKey]);
+
+  useEffect(() => {
+    if (!isCorrectionLogOpen) return;
+    void refreshCorrectionEditLogs(1);
+  }, [analysisPeriod, isCorrectionLogOpen, refreshCorrectionEditLogs]);
 
   const updateVisibleCorrectionRecord = (result: PerformanceCorrectionEditResult) => {
     setRecordData((current) => {
@@ -1575,6 +1772,9 @@ export default function PerformanceAnalysisPage() {
             ? {
               ...record,
               nilai_koreksi: result.nilai_koreksi,
+              nkp_perhitungan: result.nkp_perhitungan ?? record.nkp_perhitungan,
+              status_nkp_perhitungan:
+                result.status_nkp_perhitungan ?? record.status_nkp_perhitungan,
               nkp_akhir: result.nkp_akhir,
               status: result.status,
             }
@@ -2146,9 +2346,12 @@ export default function PerformanceAnalysisPage() {
     const unresolvedConflicts = correctionSyncPreview.conflicts.filter(
       (conflict) => !correctionConflictResolutions[conflict.nip],
     );
-    if (unresolvedConflicts.length > 0) return;
+    if (
+      unresolvedConflicts.length > 0
+      && correctionConflictAction === null
+    ) return;
     if (!window.confirm(
-      `Sinkronkan Nilai Koreksi untuk dataset ${analysisPeriod} memakai sumber EPRIDE ${correctionSourceYear} TW${correctionSourceTw}? NIP yang tidak ditemukan di EPRIDE akan diberi koreksi 0.`,
+      `Sinkronkan Nilai Koreksi untuk dataset ${analysisPeriod} memakai sumber EPRIDE ${correctionSourceYear} TW${correctionSourceTw}? Hanya nilai nonzero akan mengubah koreksi; nilai 0 atau NIP tanpa data Pride akan mempertahankan nilai lama.`,
     )) {
       return;
     }
@@ -2162,10 +2365,11 @@ export default function PerformanceAnalysisPage() {
           correctionSourceYear,
           correctionSourceTw,
           correctionConflictResolutions,
+          correctionConflictAction ?? undefined,
         );
       setCorrectionSyncNotice(
         `Sinkronisasi ${result.period} berhasil: ${result.matched_count} NIP cocok; `
-        + `${result.unmatched_count} NIP tidak ditemukan dan koreksinya diatur ke 0.`
+        + `${result.unmatched_count} NIP tidak ditemukan atau bernilai 0 dan koreksi lama dipertahankan.`
         + (result.resolved_conflict_count > 0
           ? ` ${result.resolved_conflict_count} konflik diselesaikan sesuai pilihan.`
           : '')
@@ -2204,9 +2408,12 @@ export default function PerformanceAnalysisPage() {
     && correctionSyncPreview.source_year === correctionSourceYear
     && correctionSyncPreview.source_tw === correctionSourceTw,
   );
-  const unresolvedCorrectionConflicts = correctionSyncPreview?.conflicts.filter(
-    (conflict) => !correctionConflictResolutions[conflict.nip],
-  ).length ?? 0;
+  const unresolvedCorrectionConflicts =
+    correctionConflictAction === null
+      ? correctionSyncPreview?.conflicts.filter(
+        (conflict) => !correctionConflictResolutions[conflict.nip],
+      ).length ?? 0
+      : 0;
 
   return (
     <main className="performance-analysis-page relative isolate min-h-screen bg-surface-950 px-4 pb-14 pt-24 text-slate-100 sm:px-6">
@@ -2717,7 +2924,7 @@ export default function PerformanceAnalysisPage() {
                         Sumber EPRIDE {correctionSyncPreview.source_year} TW{correctionSyncPreview.source_tw} untuk dataset {correctionSyncPreview.period}: {numberFormatter.format(correctionSyncPreview.source_row_count)} baris eligible, {numberFormatter.format(correctionSyncPreview.source_nip_count)} NIP unik.
                       </p>
                       <p>
-                        Akan diperbarui: {numberFormatter.format(correctionSyncPreview.row_count)} pegawai; cocok {numberFormatter.format(correctionSyncPreview.matched_count)}; tidak ditemukan dan akan diberi koreksi 0: {numberFormatter.format(correctionSyncPreview.unmatched_count)}.
+                        Pemeriksaan: {numberFormatter.format(correctionSyncPreview.row_count)} pegawai; cocok {numberFormatter.format(correctionSyncPreview.matched_count)}; tidak cocok atau bernilai 0 akan dipertahankan: {numberFormatter.format(correctionSyncPreview.unmatched_count)}.
                       </p>
                       {correctionSyncPreview.duplicate_nip_group_count > 0 && (
                         <p>{numberFormatter.format(correctionSyncPreview.duplicate_nip_group_count)} kelompok NIP duplikat akan diproses sesuai aturan koreksi.</p>
@@ -2728,6 +2935,76 @@ export default function PerformanceAnalysisPage() {
                       {correctionSyncPreview.source_only_nip_count > 0 && (
                         <p>{numberFormatter.format(correctionSyncPreview.source_only_nip_count)} NIP sumber tidak ada dalam dataset.</p>
                       )}
+                      {correctionSyncPreview.changed_rows.length > 0 && (
+                        <div className="mt-3 overflow-x-auto rounded-xl border border-slate-700">
+                          <table className="w-full min-w-[620px] text-left text-xs">
+                            <thead className="bg-slate-800/80 text-[11px] uppercase tracking-wider text-slate-300">
+                              <tr>
+                                <th className="px-3 py-2">NIP</th>
+                                <th className="px-3 py-2">Pegawai</th>
+                                <th className="px-3 py-2">Data lama</th>
+                                <th className="px-3 py-2">Pride</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800">
+                              {correctionSyncPreview.changed_rows
+                                .filter((row) => (
+                                  !hideMatchedCorrectionScores
+                                  || row.is_conflict
+                                  || row.existing_value !== row.pride_value
+                                ))
+                                .map((row) => (
+                                  <tr key={row.nip}>
+                                    <td className="px-3 py-2 font-mono">{row.nip}</td>
+                                    <td className="px-3 py-2">{row.employee_name || '—'}</td>
+                                    <td className="px-3 py-2 font-mono">
+                                      {row.existing_value === null ? '—' : numberFormatter.format(row.existing_value)}
+                                    </td>
+                                    <td className="px-3 py-2 font-mono text-sky-300">
+                                      {row.is_conflict
+                                        ? 'Konflik · lihat pilihan di bawah'
+                                        : row.pride_value === null
+                                          ? '—'
+                                          : numberFormatter.format(row.pride_value)}
+                                    </td>
+                                  </tr>
+                                ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCorrectionConflictAction('accept_all');
+                            setCorrectionConflictResolutions({});
+                          }}
+                          disabled={correctionSyncPreview.conflicts.length === 0}
+                          className="btn-primary px-3 py-1.5 text-xs"
+                        >
+                          Accept All Pride
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCorrectionConflictAction('ignore_all');
+                            setCorrectionConflictResolutions({});
+                          }}
+                          disabled={correctionSyncPreview.conflicts.length === 0}
+                          className="btn-secondary px-3 py-1.5 text-xs"
+                        >
+                          Ignore All Pride
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHideMatchedCorrectionScores((current) => !current)}
+                          aria-pressed={hideMatchedCorrectionScores}
+                          className="ml-auto inline-flex items-center rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-1.5 text-xs text-slate-300"
+                        >
+                          {hideMatchedCorrectionScores ? 'Tampilkan yang cocok' : 'Sembunyikan yang cocok'}
+                        </button>
+                      </div>
                       {correctionSyncPreview.conflicts.length > 0 && (
                         <div className="mt-3 space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
                           <p className="font-semibold text-amber-200">
@@ -2735,8 +3012,19 @@ export default function PerformanceAnalysisPage() {
                           </p>
                           {correctionSyncPreview.conflicts.map((conflict) => (
                             <fieldset key={conflict.nip} className="space-y-2">
-                              <legend className="font-mono font-semibold text-slate-100">NIP {conflict.nip}</legend>
-                              {conflict.candidates.map((candidate) => (
+                              <legend className="font-mono font-semibold text-slate-100">
+                                NIP {conflict.nip}
+                                {conflict.employee_name ? ` · ${conflict.employee_name}` : ''}
+                                {conflict.existing_value !== null && conflict.existing_value !== undefined
+                                  ? ` · Lama ${numberFormatter.format(conflict.existing_value)}`
+                                  : ''}
+                              </legend>
+                              {conflict.candidates
+                                .filter((candidate) => (
+                                  !hideMatchedCorrectionScores
+                                  || Number(candidate.value) !== conflict.existing_value
+                                ))
+                                .map((candidate) => (
                                 <label
                                   key={`${conflict.nip}-${candidate.value}`}
                                   className="flex cursor-pointer gap-2 rounded-lg border border-slate-700 bg-slate-950/40 p-2"
@@ -2746,10 +3034,13 @@ export default function PerformanceAnalysisPage() {
                                     name={`epride-conflict-${conflict.nip}`}
                                     value={candidate.value}
                                     checked={correctionConflictResolutions[conflict.nip] === candidate.value}
-                                    onChange={() => setCorrectionConflictResolutions((current) => ({
-                                      ...current,
-                                      [conflict.nip]: candidate.value,
-                                    }))}
+                                    onChange={() => {
+                                      setCorrectionConflictAction(null);
+                                      setCorrectionConflictResolutions((current) => ({
+                                        ...current,
+                                        [conflict.nip]: candidate.value,
+                                      }));
+                                    }}
                                     aria-label={`Pilih koreksi ${candidate.value} untuk NIP ${conflict.nip}`}
                                     className="mt-1 accent-sky-400"
                                   />
@@ -2914,59 +3205,30 @@ export default function PerformanceAnalysisPage() {
 
               {analysis?.dataset && (
                 <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
-                  <label className="block min-w-60 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Unit Eselon II
-                    <select
-                      value={selectedUnit}
-                      onChange={(event) => setSelectedUnit(event.target.value)}
-                      className="input mt-1.5 normal-case"
-                    >
-                      <option value="">Semua Unit Eselon II</option>
-                      {analysis.unit_eselon_ii_options.map((unit) => (
-                        <option key={unit} value={unit}>{unit}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block min-w-60 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Unit Eselon III
-                    <select
-                      value={selectedEselonIII}
-                      onChange={(event) => setSelectedEselonIII(event.target.value)}
-                      className="input mt-1.5 normal-case"
-                    >
-                      <option value="">Semua Unit Eselon III</option>
-                      {analysis.unit_eselon_iii_options.map((unit) => (
-                        <option key={unit} value={unit}>{unit}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block min-w-60 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Unit Eselon IV
-                    <select
-                      value={selectedEselonIV}
-                      onChange={(event) => setSelectedEselonIV(event.target.value)}
-                      className="input mt-1.5 normal-case"
-                    >
-                      <option value="">Semua Unit Eselon IV</option>
-                      {analysis.unit_eselon_iv_options.map((unit) => (
-                        <option key={unit} value={unit}>{unit}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block min-w-52 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Eselon
-                    <select
-                      value={selectedEselon}
-                      onChange={(event) => setSelectedEselon(event.target.value)}
-                      className="input mt-1.5 normal-case"
-                      aria-label="Filter Eselon"
-                    >
-                      <option value="">Semua Eselon</option>
-                      {analysis.eselon_options.map((eselon) => (
-                        <option key={eselon} value={eselon}>{eselon}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <OverviewMultiSelect
+                    label="Unit Eselon II"
+                    options={analysis.unit_eselon_ii_options}
+                    selected={selectedUnit}
+                    onChange={setSelectedUnit}
+                  />
+                  <OverviewMultiSelect
+                    label="Unit Eselon III"
+                    options={analysis.unit_eselon_iii_options}
+                    selected={selectedEselonIII}
+                    onChange={setSelectedEselonIII}
+                  />
+                  <OverviewMultiSelect
+                    label="Unit Eselon IV"
+                    options={analysis.unit_eselon_iv_options}
+                    selected={selectedEselonIV}
+                    onChange={setSelectedEselonIV}
+                  />
+                  <OverviewMultiSelect
+                    label="Eselon"
+                    options={analysis.eselon_options}
+                    selected={selectedEselon}
+                    onChange={setSelectedEselon}
+                  />
                 </div>
               )}
             </div>
@@ -3562,6 +3824,32 @@ export default function PerformanceAnalysisPage() {
                     placeholder="Masukkan nama atau NIP..."
                   />
                 </label>
+                {canEditPerformance && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecordMutationNotice(null);
+                        setRecordEditorState({ mode: 'create' });
+                      }}
+                      disabled={!recordData?.period || isLoadingRecords}
+                      className="btn-primary inline-flex h-9 items-center gap-1.5 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span aria-hidden="true" className="text-base leading-none">+</span>
+                      Tambah Pegawai
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void restorePeriodFormulas()}
+                      disabled={!recordData?.period || formulaRestoreBusy || isLoadingRecords}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {formulaRestoreBusy
+                        ? <Spinner size="sm" label="Memulihkan…" />
+                        : 'Pulihkan Formula Asli'}
+                    </button>
+                  </>
+                )}
                 <div role="group" aria-label="Aksi daftar pegawai" className="performance-action-toolbar inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/60 p-1">
                   <button
                     type="button"
@@ -3702,6 +3990,21 @@ export default function PerformanceAnalysisPage() {
                 {correctionEditNotice}
               </p>
             )}
+            {recordMutationNotice && (
+              <p role="status" className="mt-3 break-words text-sm text-emerald-300">
+                {recordMutationNotice}
+              </p>
+            )}
+            {formulaRestoreNotice && (
+              <p role="status" className="mt-3 break-words text-sm text-emerald-300">
+                {formulaRestoreNotice}
+              </p>
+            )}
+            {formulaRestoreError && (
+              <p role="alert" className="mt-3 break-words text-sm text-rose-300">
+                {formulaRestoreError}
+              </p>
+            )}
             {batchCorrectionNotice && (
               <p role="status" className="mt-3 break-words text-sm text-emerald-300">
                 {batchCorrectionNotice}
@@ -3735,6 +4038,9 @@ export default function PerformanceAnalysisPage() {
                     className="text-left text-xs"
                   >
                     <colgroup>
+                      {canEditPerformance && (
+                        <col style={{ width: RECORD_ACTION_COLUMN_WIDTH }} />
+                      )}
                       {visibleRecordColumns.map((column) => (
                         <col
                           key={column.key}
@@ -3744,6 +4050,11 @@ export default function PerformanceAnalysisPage() {
                     </colgroup>
                     <thead className="perf-table-head sticky top-0 z-20 bg-slate-900/95 text-[11px] uppercase tracking-wider text-slate-300 backdrop-blur-xs">
                       <tr>
+                        {canEditPerformance && (
+                          <th className="perf-table-head sticky left-0 z-30 bg-slate-900 px-2 py-3.5 text-center font-semibold">
+                            Aksi
+                          </th>
+                        )}
                         {visibleRecordColumns.map((column) => {
                           const active = recordSort.key === column.key;
                           const numeric = NUMERIC_RECORD_COLUMNS.has(column.key);
@@ -3775,6 +4086,9 @@ export default function PerformanceAnalysisPage() {
                         })}
                       </tr>
                       <tr className="border-t border-slate-700/80">
+                        {canEditPerformance && (
+                          <th className="perf-table-head sticky left-0 z-30 bg-slate-900 px-2 py-2" />
+                        )}
                         {visibleRecordColumns.map((column) => {
                           const options = recordData.filter_options[column.key];
                           const range = recordData.numeric_ranges[column.key];
@@ -3784,7 +4098,7 @@ export default function PerformanceAnalysisPage() {
                                 <select
                                   value={recordFilterDrafts[column.key] ?? ''}
                                   onChange={(event) => updateRecordFilter(column.key, event.target.value)}
-                                  className="input w-40 px-2 py-1 text-xs font-normal normal-case"
+                                  className="input w-full min-w-0 max-w-full px-2 py-1 text-xs font-normal normal-case"
                                   aria-label={`Filter ${column.label}`}
                                 >
                                   <option value="">Semua</option>
@@ -3807,10 +4121,13 @@ export default function PerformanceAnalysisPage() {
                             const selectedMinimum = Number(recordFilterDrafts[minKey] ?? minimum);
                             const selectedMaximum = Number(recordFilterDrafts[maxKey] ?? maximum);
                             return (
-                              <th key={column.key} className="min-w-40 px-2 py-2 font-normal normal-case">
-                                <div className="space-y-1">
-                                  <label className="flex items-center gap-1 text-[10px] text-slate-400">
-                                    Min
+                              <th key={column.key} className="min-w-0 px-2 py-2 font-normal normal-case">
+                                <div className="min-w-0 space-y-1.5">
+                                  <label className="block min-w-0 text-[10px] text-slate-400">
+                                    <span className="mb-0.5 flex min-w-0 items-center justify-between gap-1">
+                                      <span>Min</span>
+                                      <span className="truncate font-mono">{formatNumber(selectedMinimum)}</span>
+                                    </span>
                                     <input
                                       type="range"
                                       min={minimum}
@@ -3824,12 +4141,14 @@ export default function PerformanceAnalysisPage() {
                                         event.target.value,
                                         range,
                                       )}
-                                      className="w-20 accent-sky-400"
+                                      className="block h-4 w-full min-w-0 accent-sky-400"
                                     />
-                                    <span className="font-mono">{formatNumber(selectedMinimum)}</span>
                                   </label>
-                                  <label className="flex items-center gap-1 text-[10px] text-slate-400">
-                                    Maks
+                                  <label className="block min-w-0 text-[10px] text-slate-400">
+                                    <span className="mb-0.5 flex min-w-0 items-center justify-between gap-1">
+                                      <span>Maks</span>
+                                      <span className="truncate font-mono">{formatNumber(selectedMaximum)}</span>
+                                    </span>
                                     <input
                                       type="range"
                                       min={minimum}
@@ -3843,9 +4162,8 @@ export default function PerformanceAnalysisPage() {
                                         event.target.value,
                                         range,
                                       )}
-                                      className="w-20 accent-sky-400"
+                                      className="block h-4 w-full min-w-0 accent-sky-400"
                                     />
-                                    <span className="font-mono">{formatNumber(selectedMaximum)}</span>
                                   </label>
                                 </div>
                               </th>
@@ -3859,6 +4177,25 @@ export default function PerformanceAnalysisPage() {
                       {recordData.records.length ? (
                         recordData.records.map((record) => (
                           <tr key={record.nip} className="transition-colors hover:bg-slate-800/45">
+                            {canEditPerformance && (
+                              <td className="perf-sticky-cell-parent sticky left-0 z-10 whitespace-nowrap bg-surface-800 px-2 py-2.5 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRecordMutationNotice(null);
+                                    setRecordEditorState({ mode: 'edit', record });
+                                  }}
+                                  aria-label={`Edit data ${record.nama}, NIP ${record.nip}`}
+                                  title={`Edit ${record.nama}`}
+                                  className="inline-flex items-center gap-1 rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-1 text-[10px] font-semibold text-sky-200 transition hover:bg-sky-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                                >
+                                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3">
+                                    <path d="m14 5 5 5M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z" />
+                                  </svg>
+                                  Edit
+                                </button>
+                              </td>
+                            )}
                             {visibleRecordColumns.map((column) => {
                               const isNumeric = NUMERIC_RECORD_COLUMNS.has(column.key);
                               return (
@@ -3893,7 +4230,10 @@ export default function PerformanceAnalysisPage() {
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={visibleRecordColumns.length} className="px-4 py-8 text-center text-slate-400">
+                          <td
+                            colSpan={visibleRecordColumns.length + (canEditPerformance ? 1 : 0)}
+                            className="px-4 py-8 text-center text-slate-400"
+                          >
                             Tidak ada pegawai yang cocok dengan filter.
                           </td>
                         </tr>
@@ -4536,6 +4876,16 @@ export default function PerformanceAnalysisPage() {
           currentPeriod={analysis.dataset.period}
           previousPeriod={analysis.previous_period}
           onClose={() => setComparisonTarget(null)}
+        />
+      )}
+      {recordEditorState && recordData?.period && (
+        <PerformanceRecordEditor
+          period={recordData.period}
+          mode={recordEditorState.mode}
+          record={recordEditorState.mode === 'edit' ? recordEditorState.record : undefined}
+          filterOptions={recordData.filter_options}
+          onClose={() => setRecordEditorState(null)}
+          onSaved={handleRecordSaved}
         />
       )}
     </main>

@@ -23,6 +23,7 @@ from .common import (
     _PENALTY_FIELDS,
     _TEXT_FIELDS,
     _calculate_nkp_perhitungan,
+    _default_formula_used,
     _get_nkp_perhitungan_status,
     _normalize_penalty,
     _parse_decimal,
@@ -121,6 +122,8 @@ def _read_full_csv(content: bytes) -> list[dict[str, Any]]:
 def _lookup_employee_records(
     nips: set[str],
     employee_source: str = "fetch_pbnopen",
+    *,
+    reject_duplicate_nips: bool = False,
 ) -> dict[str, dict[str, Any]]:
     employee_reference = get_employee_reference_table(employee_source)
     employee_table, uses_eselon_reference, uses_unit_kerja_reference = employee_reference
@@ -183,6 +186,10 @@ def _lookup_employee_records(
             ),
         }
     for nip in duplicates:
+        if reject_duplicate_nips:
+            raise ValueError(
+                f"Employee reference source contains duplicate rows for NIP {nip}."
+            )
         matches[nip] = {
             "nama": "",
             "unit_eselon_ii": UNIDENTIFIED,
@@ -192,6 +199,20 @@ def _lookup_employee_records(
             "unit_kerja_id": None,
         }
     return matches
+
+
+def lookup_employee_record(
+    nip: str,
+    employee_source: str = "fetch_pbnopen",
+) -> dict[str, Any] | None:
+    normalized_nip = normalize_nip(nip)
+    if normalized_nip is None:
+        raise ValueError("NIP must contain 16 or 18 digits.")
+    return _lookup_employee_records(
+        {normalized_nip},
+        employee_source,
+        reject_duplicate_nips=True,
+    ).get(normalized_nip)
 
 def _prepare_full_upload(
     content: bytes,
@@ -210,6 +231,15 @@ def _prepare_full_upload(
     )
     unidentified_count = 0
     for record in records:
+        employee = employees.get(record["nip"])
+        record["formula_used"] = _default_formula_used(
+            record["nkp_awal"],
+            record["nko"],
+            record["nilai_hukuman_disiplin"],
+            record["nilai_dampak_pelanggaran_disiplin"],
+            record["nilai_koreksi"],
+            employee.get("eselon") if employee is not None else None,
+        )
         nkp_perhitungan = _calculate_nkp_perhitungan(
             record["nkp_awal"],
             record["nko"],
@@ -218,7 +248,6 @@ def _prepare_full_upload(
         record["status_nkp_perhitungan"] = _get_nkp_perhitungan_status(
             nkp_perhitungan
         )
-        employee = employees.get(record["nip"])
         if employee is None:
             record["unit_eselon_ii"] = UNIDENTIFIED
             record["unit_eselon_iii"] = UNIDENTIFIED
@@ -278,6 +307,7 @@ def replace_full_upload(
                 period=normalized_period,
                 row_count=len(records),
                 revision=1,
+                employee_source=employee_source,
                 uploaded_at=datetime.now(timezone.utc),
                 uploaded_by_user=uploaded_by_user,
                 uploaded_by_name=uploaded_by_name,
@@ -289,6 +319,7 @@ def replace_full_upload(
             dataset.row_count = len(records)
             dataset.uploaded_at = datetime.now(timezone.utc)
             dataset.revision = (dataset.revision or 0) + 1
+            dataset.employee_source = employee_source
             dataset.uploaded_by_user = uploaded_by_user
             dataset.uploaded_by_name = uploaded_by_name
             db.execute(
@@ -298,7 +329,11 @@ def replace_full_upload(
             )
         for record in records:
             db.add(PerformanceKinerjaRecord(dataset_id=dataset.id, **record))
-        db.execute(delete(PerformanceCorrectionEditLog))
+        db.execute(
+            delete(PerformanceCorrectionEditLog).where(
+                PerformanceCorrectionEditLog.period == normalized_period
+            )
+        )
         db.commit()
     except SQLAlchemyError:
         db.rollback()

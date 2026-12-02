@@ -12,6 +12,13 @@ MAX_CACHED_FILTERS = 64
 
 MAX_CACHED_DATASETS = 12
 
+DashboardFilterKey = tuple[
+    tuple[str, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+]
+
 @dataclass
 class _PerformanceDashboardCache:
     bind: object
@@ -29,7 +36,7 @@ class _PerformanceDashboardCache:
         default_factory=dict
     )
     filtered_overviews: OrderedDict[
-        tuple[str | None, str | None, str | None, tuple[str, ...]],
+        DashboardFilterKey,
         dict[str, Any],
     ] = field(default_factory=OrderedDict)
     analyses: dict[str, dict[str, Any]] = field(default_factory=dict)

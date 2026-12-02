@@ -1,17 +1,20 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 PerformanceEmployeeSource = str
+PerformanceFormula = Literal["70:30", "90:10", "50:50"]
+PerformanceRecordSourceMode = Literal["reference", "manual"]
 
 
 class PerformanceDatasetStatus(BaseModel):
     period: str
     row_count: int
     revision: int = 1
+    employee_source: PerformanceEmployeeSource = "fetch_pbnopen"
     uploaded_at: datetime
     uploaded_by_user: str
     uploaded_by_name: str
@@ -47,11 +50,22 @@ class PerformanceCorrectionConflictCandidate(BaseModel):
 
 class PerformanceCorrectionConflict(BaseModel):
     nip: str
+    employee_name: str | None = None
+    existing_value: float | None = None
     candidates: list[PerformanceCorrectionConflictCandidate]
+
+
+class PerformanceCorrectionPreviewChange(BaseModel):
+    nip: str
+    employee_name: str
+    existing_value: float | None
+    pride_value: float | None
+    is_conflict: bool = False
 
 
 class PerformanceCorrectionSyncRequest(BaseModel):
     conflict_resolutions: dict[str, str] = Field(default_factory=dict)
+    conflict_action: Literal["accept_all", "ignore_all"] | None = None
 
 
 class PerformanceCorrectionSyncPreview(BaseModel):
@@ -67,6 +81,7 @@ class PerformanceCorrectionSyncPreview(BaseModel):
     ignored_unit_row_count: int
     source_only_nip_count: int
     conflicts: list[PerformanceCorrectionConflict]
+    changed_rows: list[PerformanceCorrectionPreviewChange] = Field(default_factory=list)
 
 
 class PerformanceCorrectionSyncResult(PerformanceCorrectionSyncPreview):
@@ -122,6 +137,8 @@ class PerformanceUnitMetrics(BaseModel):
     nkp_akhir_status_counts: dict[str, int]
     employee_count: int
     average_npk: float | None
+    npk_maksimal_count: int
+    npk_maksimal_percentage: float
     average_nhk: float | None
     average_nkp_awal: float | None
     average_nko: float | None
@@ -185,6 +202,7 @@ class PerformanceRecordRead(BaseModel):
     unit_eselon_iii: str
     unit_eselon_iv: str
     eselon: str
+    unit_kerja_id: int | None = None
     nhk: float | None
     npk: float | None
     nhk_kalibrasi: float | None
@@ -200,11 +218,83 @@ class PerformanceRecordRead(BaseModel):
     nko: float | None
     nkp_perhitungan: float | None
     status_nkp_perhitungan: str
+    formula_used: PerformanceFormula
     nkp_akhir: float | None
     rating_hasil_kerja: str | None
     rating_perilaku_kerja: str | None
     predikat_kinerja: str | None
     status: str
+
+
+class PerformanceRecordMutationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    period: str = Field(min_length=7, max_length=7)
+    source_mode: PerformanceRecordSourceMode = "manual"
+    nip: str = Field(min_length=16, max_length=18)
+    nama: str = Field(default="", max_length=512)
+    unit_eselon_ii: str = Field(default="Unidentified", max_length=255)
+    unit_eselon_iii: str = Field(default="Unidentified", max_length=255)
+    unit_eselon_iv: str = Field(default="Unidentified", max_length=255)
+    eselon: str = Field(default="Unidentified", max_length=255)
+    unit_kerja_id: int | None = None
+    nhk: Decimal | None = None
+    npk: Decimal | None = None
+    nhk_kalibrasi: Decimal | None = None
+    npk_kalibrasi: Decimal | None = None
+    nkp_awal: Decimal | None = None
+    rating_hasil_kerja_awal: str | None = Field(default=None, max_length=300)
+    rating_perilaku_kerja_awal: str | None = Field(default=None, max_length=300)
+    predikat_kinerja_awal: str | None = Field(default=None, max_length=300)
+    nilai_hukuman_disiplin: Decimal | None = None
+    nilai_dampak_pelanggaran_disiplin: Decimal | None = None
+    nilai_dampak_perilaku: Decimal | None = None
+    nilai_koreksi: Decimal | None = None
+    nko: Decimal | None = None
+    formula_used: PerformanceFormula
+    rating_hasil_kerja: str | None = Field(default=None, max_length=300)
+    rating_perilaku_kerja: str | None = Field(default=None, max_length=300)
+    predikat_kinerja: str | None = Field(default=None, max_length=300)
+
+
+class PerformanceReferenceEmployeeRead(BaseModel):
+    period: str
+    employee_source: PerformanceEmployeeSource
+    nip: str
+    nama: str
+    unit_eselon_ii: str
+    unit_eselon_iii: str
+    unit_eselon_iv: str
+    eselon: str
+    unit_kerja_id: int | None
+
+
+class PerformanceRecordMutationResponse(BaseModel):
+    period: str
+    record: PerformanceRecordRead
+    changed: bool = True
+
+
+class PerformanceKinerjaRecordAuditRead(BaseModel):
+    id: int
+    period: str
+    nip: str
+    old_nip: str | None
+    action: Literal["created", "updated", "formula_reset"]
+    changes: dict[str, dict[str, Any]]
+    changed_by_user: str
+    changed_by_name: str
+    changed_at: datetime
+
+
+class PerformanceKinerjaRecordAuditPage(BaseModel):
+    records: list[PerformanceKinerjaRecordAuditRead]
+
+
+class PerformanceFormulaRestoreResult(BaseModel):
+    period: str
+    record_count: int
+    changed_count: int
 
 
 class PerformanceRecordsResponse(BaseModel):
@@ -230,6 +320,8 @@ class PerformanceCorrectionEditResult(BaseModel):
     nkp_akhir: float | None
     status: str
     changed: bool
+    nkp_perhitungan: float | None = None
+    status_nkp_perhitungan: str | None = None
 
 
 class PerformanceCorrectionBatchResult(BaseModel):

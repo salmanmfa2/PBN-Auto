@@ -13,6 +13,7 @@ from app.models.performance_kinerja import (
 )
 from .cache import (
     CACHE_TTL_SECONDS,
+    DashboardFilterKey,
     MAX_CACHED_DATASETS,
     MAX_CACHED_FILTERS,
     _PerformanceDashboardCache,
@@ -127,6 +128,9 @@ def _make_unit_metrics(
     nkp_akhir_count = sum(
         1 for record in records if _status(record.nkp_akhir) == "Sangat Istimewa"
     )
+    npk_maksimal_count = sum(
+        1 for record in records if record.npk == Decimal("120")
+    )
     correction = _make_correction_stats(records)
     return {
         "label": label,
@@ -148,6 +152,8 @@ def _make_unit_metrics(
         },
         "employee_count": len(records),
         "average_npk": _average([record.npk for record in records]),
+        "npk_maksimal_count": npk_maksimal_count,
+        "npk_maksimal_percentage": _percentage(npk_maksimal_count, len(records)),
         "average_nhk": _average([record.nhk for record in records]),
         "average_nkp_awal": _average([record.nkp_awal for record in records]),
         "average_nko": _average([record.nko for record in records]),
@@ -190,6 +196,8 @@ def _unit_comparison_values(
     numeric_paths = [
         "employee_count",
         "average_npk",
+        "npk_maksimal_count",
+        "npk_maksimal_percentage",
         "average_nhk",
         "average_nkp_awal",
         "average_nko",
@@ -213,6 +221,7 @@ def _unit_comparison_values(
     ]
     count_paths = {
         "employee_count",
+        "npk_maksimal_count",
         "nkp_perhitungan_sangat_istimewa_count",
         "hukdis_count",
         "dampak_pelanggaran_count",
@@ -504,28 +513,28 @@ def _get_dashboard_cache(
 
 def _dashboard_filtered_records(
     cache: _PerformanceDashboardCache,
-    unit_eselon_ii: str | None,
-    unit_eselon_iii: str | None,
-    unit_eselon_iv: str | None,
+    unit_eselon_ii: tuple[str, ...],
+    unit_eselon_iii: tuple[str, ...],
+    unit_eselon_iv: tuple[str, ...],
     eselons: tuple[str, ...],
 ) -> list[PerformanceKinerjaRecord]:
     return [
         record
         for record, unit, eselon, unit_iii, unit_iv in cache.resolved_records
-        if (unit_eselon_ii is None or unit == unit_eselon_ii)
-        and (unit_eselon_iii is None or unit_iii == unit_eselon_iii)
-        and (unit_eselon_iv is None or unit_iv == unit_eselon_iv)
+        if (not unit_eselon_ii or unit in unit_eselon_ii)
+        and (not unit_eselon_iii or unit_iii in unit_eselon_iii)
+        and (not unit_eselon_iv or unit_iv in unit_eselon_iv)
         and (not eselons or eselon in eselons)
     ]
 
 def _dashboard_filter_options(
     cache: _PerformanceDashboardCache,
-    unit_eselon_ii: str | None,
-    unit_eselon_iii: str | None,
-    unit_eselon_iv: str | None,
+    unit_eselon_ii: tuple[str, ...],
+    unit_eselon_iii: tuple[str, ...],
+    unit_eselon_iv: tuple[str, ...],
     eselons: tuple[str, ...],
 ) -> dict[str, list[str]]:
-    selected_filters: dict[str, str | tuple[str, ...] | None] = {
+    selected_filters: dict[str, tuple[str, ...]] = {
         "unit_eselon_ii": unit_eselon_ii,
         "unit_eselon_iii": unit_eselon_iii,
         "unit_eselon_iv": unit_eselon_iv,
@@ -543,11 +552,7 @@ def _dashboard_filter_options(
             if any(
                 selected_value
                 and field != other_field
-                and (
-                    values[other_field] not in selected_value
-                    if isinstance(selected_value, tuple)
-                    else values[other_field] != selected_value
-                )
+                and values[other_field] not in selected_value
                 for other_field, selected_value in selected_filters.items()
             ):
                 continue
@@ -560,7 +565,7 @@ def _dashboard_filter_options(
 
 def _cached_filtered_overview(
     cache: _PerformanceDashboardCache,
-    filter_key: tuple[str | None, str | None, str | None, tuple[str, ...]],
+    filter_key: DashboardFilterKey,
     records: list[PerformanceKinerjaRecord],
 ) -> dict[str, Any]:
     with _dashboard_cache_lock:
@@ -575,13 +580,22 @@ def _cached_filtered_overview(
             cache.filtered_overviews.popitem(last=False)
         return overview
 
+def _dashboard_filter_values(values: str | list[str] | None) -> tuple[str, ...]:
+    candidates = [values] if isinstance(values, str) else values or []
+    return tuple(
+        sorted(
+            {value.strip() for value in candidates if value.strip()},
+            key=str.casefold,
+        )
+    )
+
 def get_dashboard(
     db: Session,
-    unit_eselon_ii: str | None,
-    eselons: list[str],
+    unit_eselon_ii: str | list[str] | None,
+    eselons: str | list[str],
     period: str | None = None,
-    unit_eselon_iii: str | None = None,
-    unit_eselon_iv: str | None = None,
+    unit_eselon_iii: str | list[str] | None = None,
+    unit_eselon_iv: str | list[str] | None = None,
     unit_eselon: str | None = None,
 ) -> dict[str, Any]:
     datasets = sorted(
@@ -621,25 +635,28 @@ def get_dashboard(
         if previous_dataset is not None
         else None
     )
-    selected_eselons = tuple(sorted(set(eselons), key=str.casefold))
+    selected_unit_eselon_ii = _dashboard_filter_values(unit_eselon_ii)
+    selected_unit_eselon_iii = _dashboard_filter_values(unit_eselon_iii)
+    selected_unit_eselon_iv = _dashboard_filter_values(unit_eselon_iv)
+    selected_eselons = _dashboard_filter_values(eselons)
     filter_options = _dashboard_filter_options(
         cache,
-        unit_eselon_ii,
-        unit_eselon_iii,
-        unit_eselon_iv,
+        selected_unit_eselon_ii,
+        selected_unit_eselon_iii,
+        selected_unit_eselon_iv,
         selected_eselons,
     )
     filter_key = (
-        unit_eselon_ii,
-        unit_eselon_iii,
-        unit_eselon_iv,
+        selected_unit_eselon_ii,
+        selected_unit_eselon_iii,
+        selected_unit_eselon_iv,
         selected_eselons,
     )
     filtered_records = _dashboard_filtered_records(
         cache,
-        unit_eselon_ii,
-        unit_eselon_iii,
-        unit_eselon_iv,
+        selected_unit_eselon_ii,
+        selected_unit_eselon_iii,
+        selected_unit_eselon_iv,
         selected_eselons,
     )
     overview = _cached_filtered_overview(cache, filter_key, filtered_records)
@@ -648,9 +665,9 @@ def get_dashboard(
     if previous_cache is not None:
         previous_records = _dashboard_filtered_records(
             previous_cache,
-            unit_eselon_ii,
-            unit_eselon_iii,
-            unit_eselon_iv,
+            selected_unit_eselon_ii,
+            selected_unit_eselon_iii,
+            selected_unit_eselon_iv,
             selected_eselons,
         )
         overview_previous = _cached_filtered_overview(

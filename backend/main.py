@@ -22,6 +22,7 @@ from app.api import (
     insights,
     insights_beta,
     menu_access,
+    mpk_documents,
     mutation_analysis,
     pelantikan_agenda,
     performance_kinerja,
@@ -97,6 +98,7 @@ app.include_router(
     dependencies=[Depends(menu_access.require_menu_access("admin"))],
 )
 app.include_router(menu_access.router)
+app.include_router(mpk_documents.router)
 app.include_router(chat.router)
 app.include_router(feedback.router)
 app.include_router(fragment_petikan.router)
