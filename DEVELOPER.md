@@ -23,7 +23,7 @@ This file helps new contributors (especially juniors) understand where to make c
   - Health: `GET http://localhost:8000/health`.
 - Frontend:
   - From `frontend/`: `npm install` then `npm run dev` for development or `npm run build` for production build.
-  - Routes include `http://localhost:5173/`, `/pbn-analytics`, `/insights`, `/insights-beta`, `/analisis-kinerja`, `/analisis-mutasi`, `/penyusunan-kandidat`, `/manajemen-plt-plh`, and `/undangan-pelantikan`. The old `/undangan-pelantikan-experimental` paths redirect to the primary workflow.
+  - Routes include `http://localhost:5173/`, `/pbn-analytics`, `/insights`, `/insights-beta`, `/analisis-kinerja`, `/analisis-mutasi`, `/penyusunan-kandidat`, `/manajemen-plt-plh`, `/undangan-pelantikan`, `/summary-pdf-groq`, `/bahan-pendukung-mpk`, `/admin`, and `/login`. The old `/undangan-pelantikan-experimental` paths redirect to the primary workflow.
 - One-click local launch:
   - Double-click `run-app-testing.bat` from the repo root to start local backend and Vite frontend servers on separate ports.
   - The development backend uses the same database and dataset storage configured for the LAN app. Development writes and startup schema migrations are shared with the live app; use care when testing changes.
@@ -45,6 +45,7 @@ This file helps new contributors (especially juniors) understand where to make c
   - `app/api/pelantikan_agenda.py` — owner-scoped agenda, roster upload/matching, participant choices, and ZIP generation API.
   - `app/api/performance_kinerja.py` — public performance dashboard/records/exports, Admin manual-correction and edit-log/undo endpoints, and Super Admin dataset upload/EPRIDE correction-check and sync endpoints.
   - `app/api/candidate_preparation.py` — owner-scoped candidate workspaces, eligible-employee selection, saved considerations, and Single/Batch PPTX export.
+  - `app/api/mpk_documents.py` — Bahan Pendukung MPK CRUD, version control, open/refresh, archive/restore, delete, and permanent-delete endpoints.
   - `app/api/auth.py` — login, public registration, session, user-preference, and admin-account endpoints.
   - `app/api/feedback.py` — authenticated feedback submission and Admin-only feedback management.
   - The `auth.py` Admin router exposes Level 4-only, allowlisted database preview/apply/sync endpoints; only Level 4 administrators can assign Level 4 through account management.
@@ -68,6 +69,7 @@ This file helps new contributors (especially juniors) understand where to make c
   - `app/models/plt_plh.py` and `app/services/plt_plh_service.py` — monitoring records, derived tenure/status, Excel export, and replacement-employee lookup.
   - `app/models/pelantikan_agenda.py` and `app/services/pelantikan_agenda/` — persistent agenda/participant snapshots and modular roster, document, and export workflows.
   - `app/models/candidate_preparation.py` and `app/services/candidate_preparation_service.py` — persistent candidate workspace/selection data, staged employee-profile snapshots and edits, and profile-template PPTX generation.
+  - `app/models/mpk_document.py`, `app/schemas/mpk_document.py`, `app/services/mpk_document_service.py`, and `app/services/mpk_security.py` — MPK version rows, Argon2 password hashes, Fernet link encryption, and server-side mutation authorization.
   - `app/models/user_feedback.py` and `app/services/feedback_service.py` — persisted user feedback and Admin inbox operations.
   - `app/utils/employee_formatting.py` — shared definitive job-title formatting for employee-backed workflows.
   - `app/schemas/pbn_dashboard.py` — dashboard filter request schema.
@@ -99,6 +101,7 @@ This file helps new contributors (especially juniors) understand where to make c
   - `src/features/cleaning/DataTable.tsx` — table viewer; handles paging, filtering, sorting.
   - `src/pages/InsightHubPage.tsx` — dashboard controls and distribution charts; receives the current dataset ID and sheet name in the URL.
   - `src/pages/PerformanceAnalysisPage.tsx` — quarter selector outside the Overview/Unit Eselon II/Daftar Pegawai tabs, period-aware views, filters, and Super Admin data-management dialog.
+  - `src/pages/MpkDocumentPage.tsx` — Bahan Pendukung MPK choice dialog, version table, password-gated mutations, archive/restore, and per-row refresh.
 
 - `config.json` — centralized deployment config; `host: "auto"` enables dynamic LAN address discovery, while ports and loopback CORS origins remain configurable.
 - `resolve-network-config.ps1` — shared host resolver used by network launch/deployment scripts; it prefers active Wi-Fi and computes the corresponding frontend CORS origin.
@@ -178,6 +181,18 @@ This file helps new contributors (especially juniors) understand where to make c
 - PBN Open + Edu + HB cleaning removes apostrophe and backtick characters from string cell values, then converts the eight TMT fields (`TMT JF Keterampilan`, `TMT JF Keahlian`, `TMT JF Ahli Muda`, `TMT JF Ahli Madya`, `TMT Es4`, `TMT Es3`, `TMT Es2`, and `TMT Jabatan`) to datetime values. Unparseable non-empty date values are preserved and reported in the cleaning response/UI. The dashboard calculates tenure from `TMT Jabatan`; rows with missing age/TMT are retained for the full-range view and excluded if that range is narrowed.
 - The popup displays `index`, `Nama`, `Eselon`, `Jabatan`, `Pendidikan Terakhir (Th.)`, `Jurusan`, and `Universitas/Sekolah Tinggi`; `Pendidikan Terakhir (Short)` is used if the requested education label is not present.
 - Database reads are isolated in `app/repositories/pbn_dashboard_repository.py`; keep SQL/source access there and dashboard filtering/aggregation in `pbn_dashboard_service.py`. Insight Hub and Insight Hub Beta share the service behavior.
+
+## Bahan Pendukung MPK
+
+- The page is mounted at `/bahan-pendukung-mpk`; the menu key is `progress-bahan`.
+- `MpkDocumentPage.tsx` provides New Document, Version Control, search, cluster/status filters, pagination, edit, per-row refresh, archive/restore, delete, and permanent delete.
+- `MpkDocument` rows use `base_document_id` and `version_number`. A root `v1` row has no base ID; later versions reference the root.
+- New documents start at `v1`. Version creation copies Name, Description, Cluster/custom cluster, security mode, and password hash, then stores a new link and Last Updates date.
+- Deleting a version renumbers surviving versions. Deleting the base record promotes the oldest surviving version and rebinds the remaining versions.
+- Normal mode stores the link as configured. High Security mode stores an Argon2 password hash and Fernet-encrypted link. `/mpk-documents/{id}/open` returns the link only after password verification.
+- Protected edit, version creation, refresh, delete, archive, restore, and permanent-delete operations accept and verify the current password. Authorization is enforced in backend services, not only in the React dialog.
+- Set `MPK_DOCUMENT_ENCRYPTION_KEY` in `backend/.env` to a stable backed-up secret. It is separate from the document password and database credentials. Losing or changing the key prevents decryption of existing high-security links.
+- A forgotten document password cannot be recovered or displayed. The UI and service require deletion/recreation of the protected record.
 
 ## Analisis Kinerja DJPb
 
@@ -303,6 +318,17 @@ run-app.bat                # Network deployment (auto-detects host; optional con
 cd frontend
 npm run build              # TypeScript check + Vite build to dist/
 ```
+- Focused backend security tests:
+```
+cd backend
+.venv\Scripts\python.exe -m pytest tests/test_mpk_documents.py tests/test_chat_service.py tests/test_auth_migration.py tests/test_main.py -q
+```
+- Frontend lint and build:
+```
+cd frontend
+npm run lint -- src/pages/MpkDocumentPage.tsx src/types/index.ts src/services/api.ts
+npm run build
+```
 
 **If you get stuck**
 - Check `backend` logs for the FastAPI stacktrace (errors appear in terminal where `python run_server.py` runs).
@@ -317,6 +343,7 @@ npm run build              # TypeScript check + Vite build to dist/
 
 ## Current Product Scope and Next Milestone
 
+- **Web 1.6.0:** Implements Bahan Pendukung MPK as a versioned external-link library with Argon2 password protection and encrypted document links, plus password-gated protected mutations and per-row Last Updates refresh.
 - **Web 1.4.1:** Adds configurable per-menu View/Edit access, route/API enforcement, and the God User-only policy editor; see the [1.4.1 update notes](./Update%20Notes/Update%20Notes%201.4.1%20Web.md) for all changes.
 - **Web 1.4.2 (planned):** Focuses on refactoring and measured performance improvements. The Kinerja service is being modularized first; runtime gains will be claimed only after profiling and comparison against a baseline. See the [planned 1.4.2 notes](./Update%20Notes/Update%20Notes%201.4.2%20Web.md).
 - **Web 1.4.0:** Includes all 1.3.0 web features plus the current Generate ND workflow and improvements, multi-quarter Analisis Kinerja history/comparisons/cache, and the related dashboard controls documented above.

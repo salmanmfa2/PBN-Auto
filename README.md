@@ -2,7 +2,7 @@
 
 A full-stack modular web application for PBN data cleaning and analytics. The web application is named MPK Workspace; PBN Cleaner remains the project and repository name.
 
-Current web update: **1.4.1** — [Web update notes](./Update%20Notes/Update%20Notes%201.4.1%20Web.md). The planned **1.4.2** update focuses on refactoring and measured performance improvements; see the [planned Web 1.4.2 notes](./Update%20Notes/Update%20Notes%201.4.2%20Web.md). Work tracked for Web 1.5.0 is summarized in the [Web 1.5.0 notes](./Update%20Notes/Update%20Notes%201.5.0%20Web.md); the current application version label remains 1.4.1. Desktop requirements and release status are documented separately; this note does not claim a desktop build.
+Current web update: **1.6.0** — [Web update notes](./Update%20Notes/Update%20Notes%201.6.0%20Web.md). Earlier implementation updates are documented in [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
 
 ## Features
 
@@ -13,16 +13,23 @@ Current web update: **1.4.1** — [Web update notes](./Update%20Notes/Update%20N
 | **Column Management** | ✅ Live | Hide/remove columns; inline rename with preview table |
 | **Export** | ✅ Live | Download as `.csv` or `.xlsx` |
 | **Insight Hub** | ✅ Live | PBN Open + Edu + HB employee analytics and distributions |
+| **Insight Hub Beta** | ✅ Live | Database-backed PBN Open dashboard and employee search |
 | **Analisis Kinerja DJPb (web)** | ✅ Live | Quarter-specific performance dashboards, comparisons, records, and exports |
+| **Manajemen Plt./Plh.** | ✅ Live | Position-monitoring records, notifications, employee lookup, and Excel export |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Live | Multi-sheet agenda workflow, employee matching, previews, selective document downloads, and appendix generation |
 | **Analisis Mutasi/Promosi (Experimental)** | ✅ Live | Administrator and Pengawas workspaces, persisted dataset uploads, NIP lookup, category enrichment, and Talent Finder |
 | **Fragment Petikan (Experimental)** | ✅ Live | Split large text-based PDFs into named page fragments and download them as a ZIP |
+| **Bahan Pendukung MPK** | ✅ Live | Versioned external-document links, cluster filters, archive/restore, and optional high-security encryption |
+| **Penyusunan Kandidat** | ✅ Live | Employee consideration workspaces and PowerPoint profile generation |
+| **Summary PDF by Groq** | ✅ Live | Upload selectable-text PDFs and generate downloadable Markdown summaries |
+| **Accounts and Menu Access** | ✅ Live | Guest/User/Admin/Super Admin/God User roles, sessions, and configurable menu View/Edit levels |
+| **Simulasi Mutasi** | 🛠️ Development | Remaining placeholder menu |
 
 ## Tech Stack
 
 **Frontend:** React 19 · Vite · TypeScript · Tailwind CSS v3 · React Router v7 · TanStack Table · Axios
 
-**Backend:** Python 3.11+ · FastAPI · Pandas · openpyxl · Uvicorn
+**Backend:** Python 3.11+ · FastAPI · SQLAlchemy · Pydantic · Pandas · openpyxl · Groq · pwdlib/Argon2 · cryptography/Fernet · Uvicorn
 
 **Deployment:** Windows batch scripts · PowerShell · Local or intranet hosting
 
@@ -35,7 +42,8 @@ Project PBNCleaner/
 │   │   ├── api/
 │   │   │   ├── upload.py          # POST /upload
 │   │   │   ├── cleaning.py        # POST /clean/*
-│   │   │   └── dataset.py         # GET /dataset/:id, GET /export/*
+│   │   │   ├── dataset.py         # GET /dataset/:id, GET /export/*
+│   │   │   └── mpk_documents.py   # MPK document and version library
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
 │   │   │   ├── pbn_edu.py         # PBN Open + Edu mode
@@ -44,6 +52,8 @@ Project PBNCleaner/
 │   │   │   └── sitasi_esiv.py     # Sitasi Es.IV mode
 │   │   ├── services/
 │   │   │   ├── auth_service.py              # Account, session, role, and password handling
+│   │   │   ├── mpk_document_service.py      # MPK document versions and mutation authorization
+│   │   │   ├── mpk_security.py              # Fernet link encryption/decryption
 │   │   │   ├── chat_service.py              # Groq chat assistant integration
 │   │   │   ├── cleaning_recommendation_service.py # Suggests the appropriate cleaning mode
 │   │   │   ├── dataset_service.py           # DataFrame parsing, cleaning, and export
@@ -83,8 +93,10 @@ Project PBNCleaner/
 │       ├── pages/                 # React Router pages
 │       │   ├── LandingPage.tsx    # / route (feature selector)
 │       │   ├── AnalyticsPage.tsx  # /pbn-analytics route
-│       │   ├── MenuBuilderPage.tsx # /menu-builder route
-│       │   └── InsightHubPage.tsx  # /insights route
+│       │   ├── InsightHubPage.tsx  # /insights and /insights-beta routes
+│       │   ├── MpkDocumentPage.tsx # /bahan-pendukung-mpk route
+│       │   ├── PdfSummaryPage.tsx # /summary-pdf-groq route
+│       │   └── CandidatePreparationPage.tsx # /penyusunan-kandidat route
 │       ├── features/
 │       │   ├── upload/
 │       │   │   └── UploadZone.tsx
@@ -116,7 +128,7 @@ Project PBNCleaner/
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 18+
+- Node.js 22.12+
 
 ### 1. Backend
 
@@ -183,6 +195,11 @@ The app uses **React Router v7** for URL-based navigation:
 | `/manajemen-plt-plh` | PltPlhManagementPage | Alternate-management monitoring and document workflows |
 | `/analisis-mutasi` | MutationAnalysisPage | Experimental Administrator/Pengawas mutation analysis and Talent Finder |
 | `/fragment-petikan` | FragmentPetikanPage | Experimental PDF splitting and ZIP download |
+| `/penyusunan-kandidat` | CandidatePreparationPage | Candidate workspaces and profile PPTX generation |
+| `/summary-pdf-groq` | PdfSummaryPage | Text-PDF summarization with Groq |
+| `/bahan-pendukung-mpk` | MpkDocumentPage | Versioned MPK document-link library |
+| `/admin` | AdminPage | Accounts, feedback, menu access, and database maintenance |
+| `/login` | LoginPage | Login, registration, and Guest entry |
 
 Users can bookmark routes or share URLs directly to jump into any feature.
 
@@ -213,6 +230,16 @@ VITE_API_URL=http://localhost:8000
 | `POST` | `/mutation-analysis/talent-finder/count` | Count employees matching Talent Finder filters |
 | `POST` | `/mutation-analysis/talent-finder/search` | Fetch paginated and sortable Talent Finder results |
 | `POST` | `/fragment-petikan/split` | Split a PDF by page count, mine fragment names, and return a ZIP |
+| `GET` | `/mpk-documents` | List and filter MPK document/version records |
+| `POST` | `/mpk-documents` | Create a new document as `v1` |
+| `POST` | `/mpk-documents/versions` | Create the next version from an existing document |
+| `PUT` | `/mpk-documents/{id}` | Edit one selected version |
+| `POST` | `/mpk-documents/{id}/open` | Verify a high-security password and temporarily return a decrypted link |
+| `POST` | `/mpk-documents/{id}/refresh` | Set Last Updates to the current date |
+| `POST` | `/mpk-documents/{id}/archive` | Archive the document and all of its versions |
+| `POST` | `/mpk-documents/{id}/restore` | Restore the document and all of its versions |
+| `DELETE` | `/mpk-documents/{id}` | Delete one version and renumber surviving versions |
+| `DELETE` | `/mpk-documents/{id}/permanent` | Permanently delete an archived document and all versions |
 
 ## Analisis Mutasi/Promosi
 
@@ -266,6 +293,37 @@ The experimental `/fragment-petikan` module accepts PDF files up to 100 MB. Choo
 
 The first matching name in each fragment is sanitized and used in a numbered filename such as `1_Nama_Petikan.pdf`. Duplicate names receive a sequence suffix; fragments without a match use `Tanpa Nama`. The resulting PDFs download together as a ZIP. Text extraction requires selectable PDF text; scanned image-only PDFs are not OCR-processed.
 
+## Bahan Pendukung MPK
+
+Bahan Pendukung MPK stores external links rather than uploaded document files. A new document starts as `v1`; Version Control creates independent `v2`, `v3`, and later rows linked to the same base document.
+
+### Version behavior
+
+- Version creation copies Name, Description, Cluster, and security mode from the source.
+- Version creation allows a new Document Link and manually entered Last Updates date.
+- Editing updates only the selected version row.
+- Deleting a version removes it and renumbers surviving versions.
+- Deleting `v1` promotes the oldest surviving version to the base record and rebinds the remaining versions.
+- Archive and Restore operate on the complete document group.
+- Permanent deletion is available only after the group is archived.
+- Each row has a refresh button that sets Last Updates to the current date.
+
+### Normal and High Security modes
+
+Normal mode stores the external link without an MPK password.
+
+High Security Encryption adds:
+
+- matching Password and Confirm Password fields;
+- an Argon2 password hash, which is never returned or shown as plaintext;
+- reversible link encryption at rest;
+- a password prompt before **Buka** returns the document link;
+- password checks on edit, version creation, refresh, delete, archive, restore, and permanent deletion.
+
+The password does not derive the encryption key; the link remains encrypted by the server key. Set `MPK_DOCUMENT_ENCRYPTION_KEY` in `backend/.env` to a stable, backed-up secret. If the key is omitted, the application derives a fallback key from database configuration. If the key is changed or lost, existing encrypted links cannot be decrypted. If an MPK document password is forgotten, it cannot be recovered or displayed; delete and recreate the record instead.
+
+Account passwords are also Argon2-hashed. The web session policy is enforced by both route dependencies and the menu View/Edit policy configuration. Protected MPK mutations remain denied even if called directly through the API without the current MPK password.
+
 ## MySQL Setup (Cleaning History)
 
 Cleaning operations are now written to MySQL in `cleaning_history`.
@@ -274,13 +332,14 @@ Cleaning operations are now written to MySQL in `cleaning_history`.
 2. Set either:
   - `CLEANING_DB_URL=mysql+pymysql://user:password@host:3306/pbncleaner`
   - or individual `MYSQL_*` variables.
-3. Run SQL bootstrap:
+3. Set `MPK_DOCUMENT_ENCRYPTION_KEY` to a stable, backed-up secret for production. Back it up separately from the database.
+4. Run SQL bootstrap:
 
 ```bash
 mysql -u <user> -p < backend/sql/001_create_cleaning_history.sql
 ```
 
-4. Start backend normally. On startup, tables are created if missing.
+5. Start backend normally. On startup, SQLAlchemy tables are created if missing and supported migrations are applied.
 
 ### Example: Upload
 
@@ -338,23 +397,21 @@ Response includes stats:
 
 ### In-Memory Storage
 
-General datasets are cached in a Python dict keyed by UUID. Mutation/Promosi workspace datasets also have persistent file and workspace-assignment records, so uploaded and cleaned files can be restored.
+General cleaning datasets are cached in a Python dict keyed by UUID. Cleaning history, performance periods, agendas, monitoring records, candidate workspaces, MPK document versions, accounts/sessions/preferences, and feedback use MySQL/MariaDB persistence.
 
 The in-memory cache means:
 
-- No database setup required
-- Data is lost on server restart
-- Works well for single-session use cases
+- Cleaning uploads and previews are lost on backend restart
+- Persistent modules require the configured MySQL/MariaDB database
+- LAN/internal deployments need database, encryption-key, and file-storage backups
 
 For persistence, swap `DatasetStore` (`app/storage/dataset_store.py`) with a Redis or database-backed implementation — the service layer is fully decoupled from storage.
 
 ### Future Expansion
 
-The architecture is ready for the planned v2 features:
+The architecture supports new modules through React pages, FastAPI routers, Pydantic schemas, SQLAlchemy models/services, and the existing menu View/Edit policy system.
 
-- `features/dashboard/` directory is reserved for chart and KPI generation
-- The service layer can be extended with `profiling_service.py`, `chart_service.py`
-- TanStack Table supports column pinning, grouping, and virtual scrolling for larger datasets
+For MPK encryption deployments, back up `MPK_DOCUMENT_ENCRYPTION_KEY` separately from the database. Account passwords and MPK document passwords use Argon2 through `pwdlib`; they are not designed to be recovered or displayed after hashing.
 
 ## Production Build
 

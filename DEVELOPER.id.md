@@ -26,7 +26,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
   - Health check: `GET http://localhost:8000/health`.
 - Frontend:
   - Dari `frontend/`, jalankan `npm install`, kemudian `npm run dev` untuk pengembangan atau `npm run build` untuk build produksi.
-  - Rute mencakup `http://localhost:5173/`, `/pbn-analytics`, `/insights`, `/insights-beta`, `/analisis-kinerja`, `/manajemen-plt-plh`, dan `/undangan-pelantikan`. Rute lama `/undangan-pelantikan-experimental` diarahkan ke alur utama.
+  - Rute mencakup `http://localhost:5173/`, `/pbn-analytics`, `/insights`, `/insights-beta`, `/analisis-kinerja`, `/analisis-mutasi`, `/penyusunan-kandidat`, `/manajemen-plt-plh`, `/undangan-pelantikan`, `/summary-pdf-groq`, `/bahan-pendukung-mpk`, `/admin`, dan `/login`. Rute lama `/undangan-pelantikan-experimental` diarahkan ke alur utama.
 - Menjalankan aplikasi lokal dengan satu klik:
   - Klik dua kali `run-app-testing.bat` dari direktori utama proyek untuk menjalankan backend lokal dan frontend Vite di port terpisah.
   - Backend pengembangan memakai database dan penyimpanan dataset yang sama dengan aplikasi LAN sesuai konfigurasi. Perubahan data dan migrasi skema saat startup akan berlaku untuk aplikasi aktif; berhati-hatilah saat menguji perubahan.
@@ -49,6 +49,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
   - `app/api/pelantikan_agenda.py` — API agenda milik pengguna, unggah/pencocokan roster, pilihan peserta, dan pembuatan ZIP.
   - `app/api/performance_kinerja.py` — dashboard/data/ekspor kinerja publik, endpoint edit manual Nilai Koreksi dan log/undo khusus Admin, serta endpoint unggah dataset/pemeriksaan dan sinkronisasi koreksi EPRIDE khusus Super Admin.
   - `app/api/auth.py` — endpoint login, pendaftaran, sesi, preferensi pengguna, dan administrasi akun.
+  - `app/api/mpk_documents.py` — CRUD, version control, open/refresh, archive/restore, hapus, dan hapus permanen Bahan Pendukung MPK.
   - Router Admin di `auth.py` menyediakan endpoint pratinjau/terapkan/sinkronisasi database dengan allowlist khusus Level 4; hanya administrator Level 4 yang dapat memberikan Level 4 melalui manajemen akun.
   - `app/api/chat.py` — endpoint chat pengguna terautentikasi; kredensial penyedia tetap di backend.
   - `app/services/chat_service.py` — mengirim ringkasan kemampuan aplikasi yang ringkas dan dikelola di kode ke Groq pada setiap permintaan; README dan dokumentasi developer tidak dibaca ulang saat runtime. Selaraskan ringkasan tersebut dengan perilaku aplikasi yang telah diverifikasi ketika fitur berubah.
@@ -69,6 +70,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
   - `app/models/cleaning_history.py` — model SQLAlchemy untuk tabel riwayat pembersihan.
   - `app/models/plt_plh.py` dan `app/services/plt_plh_service.py` — record monitoring, masa kerja/status, ekspor Excel, dan lookup pejabat pengganti.
   - `app/models/pelantikan_agenda.py` dan `app/services/pelantikan_agenda/` — snapshot agenda/peserta persisten serta alur roster, dokumen, dan ekspor yang modular.
+  - `app/models/mpk_document.py`, `app/schemas/mpk_document.py`, `app/services/mpk_document_service.py`, dan `app/services/mpk_security.py` — record versi MPK, password hash Argon2, enkripsi tautan Fernet, dan otorisasi mutasi backend.
   - `app/utils/employee_formatting.py` — pemformatan jabatan definitif bersama untuk alur berbasis pegawai.
   - `app/schemas/pbn_dashboard.py` — skema permintaan filter dashboard.
   - `app/services/history_service.py` — helper pencatatan dan pengambilan riwayat pembersihan.
@@ -85,6 +87,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
     - `LoginPage.tsx` / `AdminPage.tsx` — login web, inbox feedback, workspace akun Super Admin, dan dialog pemeliharaan database God User.
     - `PltPlhManagementPage.tsx` — UI monitoring khusus web.
     - `PelantikanAgendaPage.tsx` — UI agenda, pratinjau peserta, dan pembuatan dokumen khusus web.
+    - `MpkDocumentPage.tsx` — pilihan Dokumen Baru/Version Control, tabel versi, dialog password mutasi, arsip/pulihkan, dan refresh per baris.
   - `src/App.tsx` — rute, gerbang sesi/peran, dan pemasangan toolbar/chat bersama.
   - `frontend/index.html` — judul dokumen browser (`MPK Workspace`).
   - `src/contexts/AuthContext.tsx` — autentikasi, mode Guest, dan status sesi.
@@ -182,6 +185,18 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 - Cleaner mempertahankan nilai `TMT Jabatan` apa adanya. Dashboard mem-parsing nilai (termasuk teks tanggal dengan apostrof di depan) untuk menghitung masa jabatan tanpa mengubah data hasil pembersihan. Masa jabatan dihitung dalam tahun kalender penuh hingga tanggal saat ini. Baris dengan usia/TMT kosong tetap disertakan pada tampilan rentang penuh dan dikecualikan jika rentang terkait dipersempit.
 - Popup menampilkan `index`, `Nama`, `Eselon`, `Jabatan`, `Pendidikan Terakhir (Th.)`, `Jurusan`, dan `Universitas/Sekolah Tinggi`; `Pendidikan Terakhir (Short)` digunakan jika header pendidikan yang diminta tidak tersedia.
 - Pembacaan database dipisahkan ke `app/repositories/pbn_dashboard_repository.py`; akses SQL/sumber data tetap di repository, sedangkan filter/agregasi dashboard berada di `pbn_dashboard_service.py`. Insight Hub dan Insight Hub Beta berbagi perilaku layanan tersebut.
+
+## Bahan Pendukung MPK
+
+- Halaman terpasang pada `/bahan-pendukung-mpk`; kunci menu adalah `progress-bahan`.
+- `MpkDocumentPage.tsx` menyediakan Dokumen Baru, Version Control, pencarian, filter cluster/status, pagination, edit, refresh per baris, arsip/pulihkan, hapus versi, dan hapus permanen.
+- Row `MpkDocument` menggunakan `base_document_id` dan `version_number`. Root `v1` tidak memiliki base ID; versi berikutnya mengacu ke root.
+- Dokumen baru dimulai dari `v1`. Pembuatan versi menyalin Nama, Deskripsi, Cluster/custom cluster, mode keamanan, dan password hash lalu menyimpan tautan serta Last Updates baru.
+- Hapus versi menata ulang nomor versi aktif. Hapus record `v1` mempromosikan versi aktif tertua menjadi record dasar dan mengikat ulang versi lain.
+- Mode normal menyimpan tautan apa adanya. High Security menyimpan password hash Argon2 dan tautan terenkripsi Fernet. `/mpk-documents/{id}/open` mengembalikan tautan hanya setelah password terverifikasi.
+- Edit, pembuatan versi, refresh, hapus, arsip, pulihkan, dan hapus permanen yang terlindungi menerima serta memverifikasi password saat ini. Otorisasi ditegakkan pada service backend, bukan hanya pada dialog React.
+- Atur `MPK_DOCUMENT_ENCRYPTION_KEY` di `backend/.env` pada secret stabil yang dicadangkan terpisah. Key ini terpisah dari password dokumen dan kredensial database. Kehilangan atau perubahan key membuat tautan keamanan tinggi lama tidak dapat didekripsi.
+- Password dokumen yang terlupakan tidak dapat dipulihkan atau ditampilkan. Record terlindungi harus dihapus dan dibuat ulang.
 
 ## Analisis Kinerja DJPb
 
@@ -312,6 +327,17 @@ run-app.bat                # Deployment jaringan (deteksi host otomatis; config.
 cd frontend
 npm run build              # TypeScript check + Vite build to dist/
 ```
+- Pengujian backend keamanan MPK yang terfokus:
+```
+cd backend
+.venv\Scripts\python.exe -m pytest tests/test_mpk_documents.py tests/test_chat_service.py tests/test_auth_migration.py tests/test_main.py -q
+```
+- Pemeriksaan lint dan build frontend:
+```
+cd frontend
+npm run lint -- src/pages/MpkDocumentPage.tsx src/types/index.ts src/services/api.ts
+npm run build
+```
 
 ## Jika Mengalami Kendala
 
@@ -327,6 +353,7 @@ npm run build              # TypeScript check + Vite build to dist/
 
 ## Cakupan Saat Ini dan Milestone Berikutnya
 
+- **Web 1.6.0:** Mengimplementasikan Bahan Pendukung MPK sebagai pustaka tautan eksternal ber-versi dengan perlindungan password Argon2 dan tautan terenkripsi, termasuk mutasi terlindungi serta refresh Last Updates per baris.
 - **Web 1.4.1:** Menambahkan akses View/Edit per menu yang dapat dikonfigurasi, penegakan pada route/API, dan editor kebijakan khusus God User; lihat [catatan pembaruan 1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md) untuk semua perubahan.
 - **Web 1.4.2 (direncanakan):** Berfokus pada refactoring dan peningkatan performa yang terukur. Layanan Kinerja mulai dimodularisasi; peningkatan runtime hanya akan diklaim setelah profiling dan perbandingan dengan baseline. Lihat [rencana catatan 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md).
 - **Web 1.4.0:** Mencakup seluruh fitur web 1.3.0, alur Generate ND terkini beserta peningkatannya, riwayat/perbandingan/cache multi-triwulan Analisis Kinerja, dan kontrol dashboard terkait yang dijelaskan di atas.

@@ -6,9 +6,9 @@ Nama aplikasi web pada tab browser adalah **MPK Workspace**; PBN Cleaner tetap m
 
 ## Catatan Rilis
 
-Pembaruan web saat ini adalah **1.4.1**: [Catatan pembaruan Web](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), setelah [pembaruan Web 1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [Web 1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [Web 1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), dan [Web 1.2](./Update%20Notes/Update%20Notes%201.2%20Web.md). Pembaruan **1.4.2** direncanakan berfokus pada refactoring dan peningkatan performa yang terukur; lihat [catatan rencana Web 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md). Persyaratan desktop terkait didokumentasikan terpisah di [Catatan pembaruan Desktop](./Update%20Notes/Update%20Notes%201.2%20Desktop.md); catatan desktop tersebut tidak menyatakan build atau rilis desktop telah dibuat.
+Pembaruan web saat ini adalah **1.6.0**: [Catatan pembaruan Web 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), dengan perubahan lanjutan terdokumentasi pada [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), dan [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md). Status rilis desktop didokumentasikan terpisah; pembaruan ini tidak menyatakan adanya build desktop yang terkait.
 
-Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub**, tanpa sistem login. Akun web, monitoring Plt./Plh., pembuatan agenda Pelantikan, dan Analisis Kinerja DJPb hanya tersedia di web. Bahan Pendukung MPK dan Simulasi Mutasi masih berupa placeholder web; versi **2.0** direncanakan sebagai milestone untuk alur tersebut.
+Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub**, tanpa sistem login. Modul web mencakup akun, monitoring Plt./Plh., pelantikan, Analisis Kinerja, Penyusunan Kandidat, dokumen MPK, dan Summary PDF by Groq. Simulasi Mutasi tetap menjadi placeholder web.
 
 ## Fitur
 
@@ -23,10 +23,15 @@ Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub
 | **Analisis Kinerja DJPb (web)** | ✅ Aktif | Riwayat beberapa triwulan, perbandingan Unit Eselon II dengan triwulan sebelumnya, filter dan ekspor per periode; Super Admin dan God User dapat mengunggah atau menyesuaikan data |
 | **Manajemen Plt./Plh.** | ✅ Aktif | Memantau penugasan, menghitung masa kerja/status, menampilkan notifikasi, memilih pejabat pengganti dari PBN Open, dan mengekspor data |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Aktif | Alur utama semua sheet, Lite View dan lebar kolom tersimpan, toggle Daring/Luring, pilihan unduhan dokumen per Unit/moda, serta lampiran ND Pengantar |
+| **Analisis Mutasi/Promosi (Eksperimental)** | ✅ Aktif | Workspace Administrator/Pengawas, unggah dataset persisten, pencocokan NIP, pengayaan kategori, dan Talent Finder |
+| **Fragment Petikan (Eksperimental)** | ✅ Aktif | Membagi PDF teks menjadi fragmen bernama dan mengunduhnya sebagai ZIP |
+| **Bahan Pendukung MPK** | ✅ Aktif | Pustaka tautan dokumen ber-versi, cluster tetap/kustom, arsip/pulihkan, refresh tanggal, dan enkripsi keamanan tinggi |
+| **Penyusunan Kandidat** | ✅ Aktif | Workspace kandidat, pertimbangan tersimpan, pilihan pegawai, dan pembuatan profil PPTX |
+| **Summary PDF by Groq** | ✅ Aktif | Ekstraksi teks PDF yang dapat dipilih dan ringkasan Markdown melalui Groq |
 | **Akun dan peran web** | ✅ Aktif | Guest, User, Admin, Super Admin, serta God User Level 4 berbasis peran; sesi pengguna berlaku dua jam |
 | **Workspace Admin** | ✅ Aktif | Pengelolaan akun oleh Super Admin; pemeliharaan tabel database hanya oleh God User |
 | **Feedback pengguna (web)** | ✅ Aktif | Mengirim masukan untuk menu tertentu atau keseluruhan aplikasi; Admin dan Super Admin dapat melihat, menghapus satu masukan, atau menghapus semuanya |
-| **Menu web lainnya** | 🛠️ Placeholder | Bahan Pendukung MPK dan Simulasi Mutasi belum diimplementasikan; menu ini tidak tersedia di desktop |
+| **Simulasi Mutasi** | 🛠️ Pengembangan | Placeholder web yang belum menerapkan alur kerja bernama modul |
 | **Tampilan** | ✅ Aktif | Tema Default, Dark, dan Light; pilihan pengguna yang login tersimpan pada akunnya |
 | **Toolbar Aplikasi** | ✅ Aktif | Jam WIB, posisi dapat digeser dan menempel ke tepi layar terdekat, utilitas dapat disembunyikan, diagnostik API, dan Snake |
 | **Chat AI** | ✅ Aktif | Chat web untuk pengguna login dengan Markdown, tombol hapus percakapan, dan panduan kemampuan aplikasi ringkas; memakai Groq dari backend tanpa membaca ulang dokumentasi setiap permintaan |
@@ -35,7 +40,7 @@ Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub
 
 **Frontend:** React 19 · Vite · TypeScript · Tailwind CSS v3 · React Router v7 · TanStack Table · Axios
 
-**Backend:** Python 3.11+ · FastAPI · Pandas · openpyxl · Groq Python SDK · Uvicorn
+**Backend:** Python 3.11+ · FastAPI · SQLAlchemy · Pydantic · Pandas · openpyxl · Groq Python SDK · pwdlib/Argon2 · cryptography/Fernet · Uvicorn
 
 **Deployment:** Skrip batch Windows · PowerShell · Hosting lokal atau intranet
 
@@ -52,7 +57,8 @@ Project PBNCleaner/
 │   │   │   ├── auth.py            # Login, preferensi, dan endpoint akun web
 │   │   │   ├── chat.py            # Endpoint Groq chat terautentikasi
 │   │   │   ├── plt_plh.py         # Monitoring Plt./Plh. dan pencarian pejabat
-│   │   │   └── pelantikan_agenda.py # Agenda Pelantikan dan pembuatan dokumen
+│   │   │   ├── pelantikan_agenda.py # Agenda Pelantikan dan pembuatan dokumen
+│   │   │   └── mpk_documents.py   # Pustaka dokumen dan version control MPK
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
 │   │   │   ├── pbn_edu.py         # PBN Open + Edu mode
@@ -187,10 +193,16 @@ Aplikasi menggunakan **React Router v7** untuk navigasi berbasis URL:
 | `/pbn-analytics` | AnalyticsPage | Pembersihan dataset PBN (aktif) |
 | `/insights` | InsightHubPage | Dashboard analitik PBN Open + Edu + HB |
 | `/insights-beta` | InsightHubPage | Analitik PBN Open dari database |
+| `/analisis-kinerja` | PerformanceAnalysisPage | Dashboard, perbandingan, data pegawai, koreksi, dan ekspor kinerja |
+| `/analisis-mutasi` | MutationAnalysisPage | Analisis Mutasi/Promosi dan Talent Finder |
+| `/fragment-petikan` | FragmentPetikanPage | Pemotongan PDF menjadi fragmen dan ZIP |
 | `/manajemen-plt-plh` | PltPlhManagementPage | Tabel monitoring Plt./Plh., notifikasi, dan ekspor |
 | `/undangan-pelantikan` | PelantikanAgendaPage | Alur semua sheet utama dan riwayat agenda |
 | `/undangan-pelantikan/:agendaId` | PelantikanAgendaPage | Membuka kembali agenda, termasuk agenda lama satu sheet |
 | `/undangan-pelantikan-experimental` | Redirect | Rute lama diarahkan ke alur utama |
+| `/penyusunan-kandidat` | CandidatePreparationPage | Workspace kandidat dan pembuatan profil PPTX |
+| `/summary-pdf-groq` | PdfSummaryPage | Ringkasan PDF teks dengan Groq |
+| `/bahan-pendukung-mpk` | MpkDocumentPage | Pustaka tautan dokumen MPK ber-versi |
 | `/admin` | AdminPage | Workspace Admin; pengelolaan akun khusus Super Admin |
 | `/login` | LoginPage | Masuk, mendaftar, atau melanjutkan sebagai Guest |
 
@@ -249,6 +261,39 @@ VITE_API_URL=http://localhost:8000
 | `POST` | `/undangan-pelantikan/agendas/{agenda_id}/generate` | Membuat dokumen undangan berkelompok dalam ZIP |
 | `POST` | `/undangan-pelantikan/agendas/{agenda_id}/generate-selected` | Membuat dokumen unit/moda terpilih yang lengkap sebagai DOCX atau ZIP |
 | `POST` | `/undangan-pelantikan/agendas/{agenda_id}/appendix` | Membuat DOCX lampiran ND Pengantar dari peserta terpilih |
+| `GET` | `/mpk-documents` | Menampilkan dan memfilter record dokumen/versi MPK |
+| `POST` | `/mpk-documents` | Membuat dokumen baru sebagai `v1` |
+| `POST` | `/mpk-documents/versions` | Membuat versi berikutnya dari dokumen yang dipilih |
+| `PUT` | `/mpk-documents/{document_id}` | Mengubah satu versi terpilih |
+| `POST` | `/mpk-documents/{document_id}/open` | Memverifikasi password dan mengembalikan tautan terdekripsi sementara |
+| `POST` | `/mpk-documents/{document_id}/refresh` | Mengubah Last Updates menjadi tanggal hari ini |
+| `POST` | `/mpk-documents/{document_id}/archive` | Mengarsipkan dokumen beserta seluruh versinya |
+| `POST` | `/mpk-documents/{document_id}/restore` | Memulihkan dokumen beserta seluruh versinya |
+| `DELETE` | `/mpk-documents/{document_id}` | Menghapus satu versi lalu menata ulang nomor versi |
+| `DELETE` | `/mpk-documents/{document_id}/permanent` | Menghapus permanen dokumen terarsip beserta seluruh versinya |
+
+## Bahan Pendukung MPK
+
+Bahan Pendukung MPK menyimpan tautan eksternal, bukan file dokumen yang diunggah. Dokumen baru dimulai sebagai `v1`; Version Control membuat baris `v2`, `v3`, dan seterusnya yang terhubung ke dokumen dasar yang sama.
+
+- Pembuatan versi menyalin Nama, Deskripsi, Cluster, dan mode keamanan dari sumber.
+- Pembuatan versi menerima tautan dan tanggal Last Updates manual yang baru.
+- Edit hanya memperbarui versi terpilih.
+- Hapus versi menghapus baris terpilih lalu menata ulang versi aktif.
+- Menghapus `v1` mempromosikan versi aktif tertua menjadi record dasar.
+- Arsip/Pulihkan berlaku untuk seluruh grup dokumen.
+- Hapus permanen hanya tersedia setelah grup diarsipkan.
+- Setiap baris memiliki tombol refresh untuk mengubah Last Updates menjadi tanggal hari ini.
+
+Mode normal menyimpan tautan sebagai tautan biasa. Mode **High Security Encryption** menambah:
+
+- field Password dan Konfirmasi Password yang harus sama;
+- hash password Argon2 yang tidak dikembalikan atau ditampilkan sebagai teks;
+- penyimpanan tautan dalam bentuk terenkripsi;
+- dialog password sebelum tautan dikembalikan saat memilih **Buka**;
+- verifikasi password untuk Edit, Version Control, Refresh, Hapus, Arsip, Pulihkan, dan Hapus Permanen.
+
+Password tidak menjadi kunci enkripsi. Kunci tautan berasal dari rahasia server. Atur `MPK_DOCUMENT_ENCRYPTION_KEY` di `backend/.env` pada nilai rahasia yang panjang, stabil, dan dicadangkan terpisah. Jika key hilang atau berubah, tautan yang sudah terenkripsi tidak dapat didekripsi. Jika password dokumen terlupakan, password tidak dapat dipulihkan atau ditampilkan; Admin harus menghapus dan membuat ulang record.
 
 ### Akun dan peran
 
@@ -256,7 +301,7 @@ Aplikasi web mendukung Guest, User (level 1), Admin (level 2), Super Admin (leve
 
 Toolbar menyediakan tema Default (tampilan gelap bawaan), Dark, dan Light. Pilihan terakhir pengguna yang sudah masuk disimpan di `user_preferences` dan mengikuti akunnya; pilihan Guest hanya disimpan di browser tersebut. Tombol Patch Notes, catatan yang belum diperbaiki, Snake, API Test, dan Admin dikelompokkan di balik tombol tampil/sembunyikan toolbar; tombol masuk/keluar tetap terlihat.
 
-Super Admin pertama **tidak dibuat otomatis**. Setelah tabel akun dibuat, masukkan akun awal secara manual menggunakan contoh SQL berkomentar dalam `backend/sql/003_create_users_and_sessions.sql`. Akun `salmanmfa` akan dipromosikan ke Level 4 oleh migrasi startup; akun lain dapat diberi Level 4 melalui manajemen akun oleh administrator Level 4. Sesuai kebutuhan proyek saat ini, password akun disimpan sebagai teks biasa di MySQL. Ini tidak sesuai untuk produksi atau penerapan yang sensitif; jangan membuka akses database dan jangan menggunakan password nyata/yang dipakai ulang.
+Super Admin pertama **tidak dibuat otomatis**. Setelah tabel akun dibuat, masukkan akun awal secara manual menggunakan contoh SQL berkomentar dalam `backend/sql/003_create_users_and_sessions.sql`. Akun `salmanmfa` akan dipromosikan ke Level 4 oleh migrasi startup; akun lain dapat diberi Level 4 melalui manajemen akun oleh administrator Level 4. Password akun disimpan sebagai hash Argon2 melalui `pwdlib`; jangan gunakan password nyata atau password yang dipakai ulang pada akun demo/internal.
 
 Pembersihan Sitasi Es.III mengubah `Keterangan` menjadi proper case setelah enam karakter pertamanya dihapus. Pembersihan Sitasi Es.IV mengubah `Pertimbangan` menjadi proper case. Proper case menjadikan huruf pertama setiap kata sebagai huruf kapital; nilai yang kosong tetap kosong.
 
@@ -278,7 +323,8 @@ Operasi pembersihan kini dicatat di tabel MySQL `cleaning_history`.
 2. Atur salah satu pilihan berikut:
   - `CLEANING_DB_URL=******host:3306/pbncleaner`
   - atau variabel `MYSQL_*` secara terpisah.
-3. Jalankan skrip inisialisasi SQL:
+3. Atur `MPK_DOCUMENT_ENCRYPTION_KEY` pada secret panjang, stabil, dan dicadangkan terpisah untuk deployment produksi.
+4. Jalankan skrip inisialisasi SQL:
 
 ```bash
 mysql -u <user> -p < backend/sql/001_create_cleaning_history.sql
@@ -358,21 +404,15 @@ Respons mencakup statistik berikut:
 
 ### Penyimpanan Dalam Memori
 
-Dataset disimpan di dictionary Python dengan UUID sebagai kunci. Artinya:
+Dataset cleaning umum disimpan di dictionary Python dengan UUID sebagai kunci. Riwayat cleaning, periode kinerja, agenda, record monitoring, workspace kandidat, versi dokumen MPK, akun/sesi/preferensi, dan feedback memakai persistensi MySQL/MariaDB.
 
-- Tidak memerlukan pengaturan database
-- Data akan hilang saat server dimulai ulang
-- Cocok untuk penggunaan satu sesi
-
-Untuk menyimpan data secara persisten, ganti `DatasetStore` (`app/storage/dataset_store.py`) dengan implementasi berbasis Redis atau database. Lapisan layanan sudah dipisahkan dari lapisan penyimpanan.
+Data cleaning umum akan hilang saat server backend dimulai ulang. Modul persisten memerlukan database dan environment yang dikonfigurasi. Deployment LAN/internal perlu pencadangan database, key enkripsi, dan penyimpanan file.
 
 ### Pengembangan Mendatang
 
-Arsitektur sudah disiapkan untuk fitur v2 yang direncanakan:
+Arsitektur mendukung modul baru melalui React page, router FastAPI, Pydantic schema, model/service SQLAlchemy, dan kebijakan View/Edit menu yang sudah ada.
 
-- Direktori `features/dashboard/` disediakan untuk pembuatan grafik dan KPI
-- Lapisan layanan dapat diperluas dengan `profiling_service.py` dan `chart_service.py`
-- TanStack Table mendukung pin kolom, pengelompokan, dan virtual scrolling untuk dataset berukuran besar
+Untuk enkripsi MPK, cadangkan `MPK_DOCUMENT_ENCRYPTION_KEY` terpisah dari database. Password akun dan password dokumen MPK memakai Argon2 melalui `pwdlib`; keduanya tidak dirancang untuk ditampilkan atau dipulihkan setelah di-hash.
 
 ## Build Produksi
 
