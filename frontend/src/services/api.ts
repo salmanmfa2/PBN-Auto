@@ -10,10 +10,14 @@ import type {
   AutoCleanPayload,
   StoredDatasetRun,
   CleaningMethodRecommendation,
+  PbnAbkMapResponse,
   PbnDashboardFilters,
   PbnDashboardPeopleResponse,
   PbnDashboardResponse,
   PbnDashboardRetirementPeopleResponse,
+  PbnDashboardRotationPeopleResponse,
+  UnitStandardImportResponse,
+  UnitStandardListResponse,
   PltPlhMonitoringRecord,
   PltPlhEmployeeOption,
   PltPlhRecordFields,
@@ -1268,7 +1272,7 @@ export async function runApiDiagnostics(): Promise<ApiDiagnostic[]> {
       diagnostic('cleaning', 'PBN Analytics · Cleaning', false, error),
       diagnostic('dataset', 'PBN Analytics · Dataset & Export', false, error),
       diagnostic('insights', 'Insight Hub', false, error),
-      diagnostic('insights-beta', 'Insight Hub Beta', false, error),
+      diagnostic('insights-beta', 'Insight Hub', false, error),
       diagnostic('plt-plh', 'Manajemen Plt./Plh.', false, error),
       diagnostic('pelantikan', 'Undangan Pelantikan', false, error),
       diagnostic('feedback', 'Feedback', false, error),
@@ -1319,10 +1323,13 @@ export async function runApiDiagnostics(): Promise<ApiDiagnostic[]> {
     },
     {
       id: 'insights-beta',
-      label: 'Insight Hub Beta',
+      label: 'Insight Hub',
       routes: [
-        { path: '/insights-beta/pbn/dashboard', method: 'post' },
-        { path: '/insights-beta/pbn/dashboard/people', method: 'post' },
+        { path: '/insights/pbn/database/dashboard', method: 'post' },
+        { path: '/insights/pbn/database/dashboard/people', method: 'post' },
+        { path: '/insights/pbn/database/dashboard/retirement-people', method: 'post' },
+        { path: '/insights/pbn/database/dashboard/rotation-people', method: 'post' },
+        { path: '/insights/pbn/database/dashboard/abk-map', method: 'post' },
         { path: '/admin/pbnopen-data-source/validate', method: 'post' },
         { path: '/admin/pbnopen-data-source/replace', method: 'post' },
         { path: '/admin/pbnopen-data-source/status', method: 'get' },
@@ -1855,7 +1862,7 @@ export async function getPbnOpenDatabaseDashboard(
   filters: PbnDashboardFilters
 ): Promise<PbnDashboardResponse> {
   const { data } = await api.post<PbnDashboardResponse>(
-    '/insights-beta/pbn/dashboard',
+    '/insights/pbn/database/dashboard',
     filters
   );
   return data;
@@ -1865,18 +1872,75 @@ export async function getPbnOpenDatabaseDashboardPeople(
   filters: PbnDashboardFilters
 ): Promise<PbnDashboardPeopleResponse> {
   const { data } = await api.post<PbnDashboardPeopleResponse>(
-    '/insights-beta/pbn/dashboard/people',
+    '/insights/pbn/database/dashboard/people',
     filters
   );
   return data;
 }
 
 export async function getPbnOpenDatabaseRetirementPeople(
-  filters: PbnDashboardFilters
+  filters: PbnDashboardFilters,
+  horizonMonths = 3
 ): Promise<PbnDashboardRetirementPeopleResponse> {
   const { data } = await api.post<PbnDashboardRetirementPeopleResponse>(
-    '/insights-beta/pbn/dashboard/retirement-people',
+    '/insights/pbn/database/dashboard/retirement-people',
+    filters,
+    { params: { horizon_months: horizonMonths } }
+  );
+  return data;
+}
+
+export async function getPbnOpenDatabaseRotationPeople(
+  filters: PbnDashboardFilters
+): Promise<PbnDashboardRotationPeopleResponse> {
+  const { data } = await api.post<PbnDashboardRotationPeopleResponse>(
+    '/insights/pbn/database/dashboard/rotation-people',
     filters
+  );
+  return data;
+}
+
+export async function getPbnOpenDatabaseAbkMap(
+  filters: PbnDashboardFilters
+): Promise<PbnAbkMapResponse> {
+  const { data } = await api.post<PbnAbkMapResponse>(
+    '/insights/pbn/database/dashboard/abk-map',
+    filters
+  );
+  return data;
+}
+
+export async function listUnitStandards(): Promise<UnitStandardListResponse> {
+  const { data } = await api.get<UnitStandardListResponse>('/admin/unit-standards');
+  return data;
+}
+
+export async function bulkUpdateUnitStandards(
+  items: Array<{ id: number; total_standard: number | null; staff_standard: number | null }>
+): Promise<UnitStandardListResponse> {
+  const { data } = await api.put<UnitStandardListResponse>('/admin/unit-standards/bulk', { items });
+  return data;
+}
+
+export async function syncUnitLocations(): Promise<UnitStandardListResponse> {
+  const { data } = await api.post<UnitStandardListResponse>('/admin/unit-standards/sync-locations');
+  return data;
+}
+
+export async function downloadUnitStandardsTemplate(): Promise<Blob> {
+  const { data } = await api.get<Blob>('/admin/unit-standards/template', {
+    responseType: 'blob',
+  });
+  return data;
+}
+
+export async function importUnitStandardsFile(file: File): Promise<UnitStandardImportResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const { data } = await api.post<UnitStandardImportResponse>(
+    '/admin/unit-standards/import',
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
   );
   return data;
 }

@@ -1,27 +1,33 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from app.api.menu_access import require_menu_access
+from app.history_db import get_history_db
 from app.schemas.pbn_dashboard import (
+    PbnAbkMapResponse,
     PbnDashboardFilters,
     PbnDashboardPeopleResponse,
     PbnDashboardResponse,
     PbnDashboardRetirementPeopleResponse,
+    PbnDashboardRotationPeopleResponse,
 )
 from app.services.pbn_dashboard_service import (
     build_pbnopen_dashboard,
+    get_pbnopen_abk_map,
     get_pbnopen_dashboard_people,
     get_pbnopen_retirement_people,
+    get_pbnopen_rotation_people,
 )
 
 
 router = APIRouter(
-    prefix="/insights-beta",
-    tags=["insights-beta"],
+    tags=["insights"],
     dependencies=[Depends(require_menu_access("insights-beta", "view"))],
 )
 
 
-@router.post("/pbn/dashboard", response_model=PbnDashboardResponse)
+@router.post("/insights/pbn/database/dashboard", response_model=PbnDashboardResponse)
+@router.post("/insights-beta/pbn/dashboard", response_model=PbnDashboardResponse, include_in_schema=False)
 def get_pbnopen_dashboard(filters: PbnDashboardFilters):
     try:
         return build_pbnopen_dashboard(filters)
@@ -31,7 +37,8 @@ def get_pbnopen_dashboard(filters: PbnDashboardFilters):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.post("/pbn/dashboard/people", response_model=PbnDashboardPeopleResponse)
+@router.post("/insights/pbn/database/dashboard/people", response_model=PbnDashboardPeopleResponse)
+@router.post("/insights-beta/pbn/dashboard/people", response_model=PbnDashboardPeopleResponse, include_in_schema=False)
 def get_pbnopen_dashboard_people_endpoint(filters: PbnDashboardFilters):
     try:
         return get_pbnopen_dashboard_people(filters)
@@ -42,12 +49,59 @@ def get_pbnopen_dashboard_people_endpoint(filters: PbnDashboardFilters):
 
 
 @router.post(
-    "/pbn/dashboard/retirement-people",
+    "/insights/pbn/database/dashboard/retirement-people",
     response_model=PbnDashboardRetirementPeopleResponse,
 )
-def get_pbnopen_retirement_people_endpoint(filters: PbnDashboardFilters):
+@router.post(
+    "/insights-beta/pbn/dashboard/retirement-people",
+    response_model=PbnDashboardRetirementPeopleResponse,
+    include_in_schema=False,
+)
+def get_pbnopen_retirement_people_endpoint(
+    filters: PbnDashboardFilters,
+    horizon_months: int = 3,
+):
     try:
-        return get_pbnopen_retirement_people(filters)
+        return get_pbnopen_retirement_people(filters, horizon_months=horizon_months)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post(
+    "/insights/pbn/database/dashboard/rotation-people",
+    response_model=PbnDashboardRotationPeopleResponse,
+)
+@router.post(
+    "/insights-beta/pbn/dashboard/rotation-people",
+    response_model=PbnDashboardRotationPeopleResponse,
+    include_in_schema=False,
+)
+def get_pbnopen_rotation_people_endpoint(filters: PbnDashboardFilters):
+    try:
+        return get_pbnopen_rotation_people(filters)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post(
+    "/insights/pbn/database/dashboard/abk-map",
+    response_model=PbnAbkMapResponse,
+)
+@router.post(
+    "/insights-beta/pbn/dashboard/abk-map",
+    response_model=PbnAbkMapResponse,
+    include_in_schema=False,
+)
+def get_pbnopen_abk_map_endpoint(
+    filters: PbnDashboardFilters,
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return get_pbnopen_abk_map(filters, db)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:

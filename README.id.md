@@ -19,7 +19,7 @@ Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub
 | **Pengelolaan Kolom** | ✅ Aktif | Menyembunyikan atau menghapus kolom serta mengganti nama kolom secara langsung dengan pratinjau tabel |
 | **Ekspor** | ✅ Aktif | Mengunduh data dalam format `.csv` atau `.xlsx` |
 | **Insight Hub** | ✅ Aktif | Dashboard PBN Open + Edu + HB dengan jumlah pegawai dan distribusi data |
-| **Insight Hub Beta (web)** | ✅ Beta | Filter, grafik, dan tabel pegawai yang sama dari `pbncleaner.fetch_pbnopen`; God User dapat mengelola sumber dan tabel terkait melalui dialog Admin |
+| **Insight Hub (web)** | ✅ Live | Database PBN Open dengan tab Overview, Proyeksi Pensiun, dan Standardisasi Unit; Super Admin/God User dapat mengelola standar unit |
 | **Analisis Kinerja DJPb (web)** | ✅ Aktif | Riwayat beberapa triwulan, perbandingan Unit Eselon II dengan triwulan sebelumnya, filter dan ekspor per periode; Super Admin dan God User dapat mengunggah atau menyesuaikan data |
 | **Manajemen Plt./Plh.** | ✅ Aktif | Memantau penugasan, menghitung masa kerja/status, menampilkan notifikasi, memilih pejabat pengganti dari PBN Open, dan mengekspor data |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Aktif | Alur utama semua sheet, Lite View dan lebar kolom tersimpan, toggle Daring/Luring, pilihan unduhan dokumen per Unit/moda, serta lampiran ND Pengantar |

@@ -34,10 +34,10 @@ This note consolidates Web 1.5.0 implementation work not already covered by the 
 
 ## Insight Hub
 
-- Refreshed the cleaned-dataset Insight Hub and live-database Insight Hub Beta with a responsive filter workspace, searchable checkbox filters, range inputs for age and tenure, and active-filter controls.
+- Refreshed the cleaned-dataset and live-database versions of Insight Hub with a responsive filter workspace, searchable checkbox filters, range inputs for age and tenure, and active-filter controls.
 - Added cross-filtering from eligible charts and a filtered employee list with search and CSV export.
 - Chart views support switching between chart and table representations where applicable.
-- Removed the legacy Insight Hub menu and route; Insight Hub Beta remains available.
+- Removed the legacy Insight Hub menu and route; the live-database Insight Hub is now available.
 
 ## Accounts and sessions
 

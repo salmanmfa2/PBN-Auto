@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
 import AdminPage from './pages/AdminPage';
 import LandingPage from './pages/LandingPage';
 const AlternativeLandingPage = lazy(() => import('./pages/LandingPage_Alternative'));
@@ -70,6 +70,14 @@ function RedirectExperimentalPelantikanRoute() {
     ? `/undangan-pelantikan/${agendaId}`
     : '/undangan-pelantikan';
   return <Navigate to={target} replace />;
+}
+
+function InsightHubRoute() {
+  const [searchParams] = useSearchParams();
+  const hasCleanedDataset = Boolean(searchParams.get('dataset_id'));
+  return (
+    <InsightHubPage source={hasCleanedDataset ? 'dataset' : 'database'} />
+  );
 }
 
 function AppRoutes() {
@@ -155,7 +163,8 @@ function AppRoutes() {
             <Route path="/pbn-analytics" element={<AnalyticsPage />} />
           </Route>
           <Route element={<RequireMenuView menuKey="insights-beta" />}>
-            <Route path="/insights-beta" element={<InsightHubPage source="database" />} />
+            <Route path="/insights" element={<InsightHubRoute />} />
+            <Route path="/insights-beta" element={<Navigate to="/insights" replace />} />
           </Route>
           <Route element={<RequireMenuView menuKey="plt-plh" />}>
             <Route path="/manajemen-plt-plh" element={<PltPlhManagementPage />} />

@@ -1,0 +1,42 @@
+from datetime import datetime
+from pydantic import BaseModel, Field
+
+
+class UnitStandardItem(BaseModel):
+    id: int
+    unit_name: str
+    kode_unit: str | None = None
+    nomenklatur: str | None = None
+    unit_type: str | None = None
+    kelas: str | None = None
+    provinsi: str | None = None
+    region: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    total_standard: int | None = None
+    staff_standard: int | None = None
+    updated_by: str | None = None
+    updated_at: datetime | None = None
+
+
+class UnitStandardListResponse(BaseModel):
+    units: list[UnitStandardItem]
+    total_units: int
+    configured_units: int
+
+
+class UnitStandardUpdateItem(BaseModel):
+    id: int
+    total_standard: int | None = Field(default=None, ge=0)
+    staff_standard: int | None = Field(default=None, ge=0)
+
+
+class UnitStandardBulkUpdateRequest(BaseModel):
+    items: list[UnitStandardUpdateItem]
+
+
+class UnitStandardImportResponse(BaseModel):
+    updated_count: int
+    created_count: int
+    skipped_rows: int
+    units: list[UnitStandardItem]

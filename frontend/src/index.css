@@ -327,6 +327,87 @@ html[data-theme="light"] .plt-plh-page [class~="text-rose-200"],
 html[data-theme="light"] .plt-plh-page [class~="text-rose-300"] {
   color: #be123c;
 }
+
+:root {
+  --ih-map-ocean: #07111e;
+  --ih-map-land: #16263d;
+  --ih-map-border: #2a4365;
+  --ih-map-hover-stroke: #38bdf8;
+  --ih-map-marker-stroke: #020617;
+}
+
+html[data-theme="light"] {
+  --ih-map-ocean: #e0f2fe;
+  --ih-map-land: #e2e8f0;
+  --ih-map-border: #94a3b8;
+  --ih-map-hover-stroke: #0284c7;
+  --ih-map-marker-stroke: #ffffff;
+}
+
+html[data-theme="light"] .insight-hub-page .ih-header,
+html[data-theme="light"] .insight-hub-page .ih-panel,
+html[data-theme="light"] .insight-hub-page .ih-modal {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .insight-hub-page .ih-table-head {
+  background-color: #f1f5f9;
+  color: #334155;
+}
+
+html[data-theme="light"] .insight-hub-page [class~="bg-slate-950/70"],
+html[data-theme="light"] .insight-hub-page [class~="bg-slate-950/60"],
+html[data-theme="light"] .insight-hub-page [class~="bg-slate-900/95"],
+html[data-theme="light"] .insight-hub-page [class~="bg-slate-900/75"],
+html[data-theme="light"] .insight-hub-page [class~="bg-slate-900/70"] {
+  background-color: #f8fafc;
+}
+
+html[data-theme="light"] .insight-hub-page [class~="bg-slate-950/80"] {
+  background-color: rgba(15, 23, 42, 0.45);
+}
+
+html[data-theme="light"] .insight-hub-page [class~="hover:bg-slate-800/40"]:hover,
+html[data-theme="light"] .insight-hub-page [class~="hover:bg-slate-800/50"]:hover,
+html[data-theme="light"] .insight-hub-page [class~="hover:bg-slate-800/70"]:hover {
+  background-color: #e2e8f0;
+}
+
+html[data-theme="light"] .insight-hub-page [class~="border-slate-800/80"],
+html[data-theme="light"] .insight-hub-page [class~="border-slate-800/70"],
+html[data-theme="light"] .insight-hub-page [class~="divide-slate-800/70"] > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .insight-hub-page [class~="divide-slate-800/60"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #cbd5e1;
+}
+
+html[data-theme="light"] .insight-hub-page [class~="text-sky-200"],
+html[data-theme="light"] .insight-hub-page [class~="text-sky-300"],
+html[data-theme="light"] .insight-hub-page [class~="text-sky-400"] {
+  color: #0369a1;
+}
+
+html[data-theme="light"] .insight-hub-page [class~="text-amber-200"],
+html[data-theme="light"] .insight-hub-page [class~="text-amber-300"] {
+  color: #b45309;
+}
+
+html[data-theme="light"] .insight-hub-page [class~="text-emerald-200"],
+html[data-theme="light"] .insight-hub-page [class~="text-emerald-300"] {
+  color: #047857;
+}
+
+html[data-theme="light"] .insight-hub-page [class~="text-rose-200"],
+html[data-theme="light"] .insight-hub-page [class~="text-rose-300"] {
+  color: #be123c;
+}
+
+html[data-theme="light"] .insight-hub-page .bg-sky-500.text-white,
+html[data-theme="light"] .insight-hub-page .bg-emerald-500,
+html[data-theme="light"] .insight-hub-page .bg-amber-500 {
+  color: #ffffff;
+}
 /* ============================================================
    Performance analysis
    ============================================================ */

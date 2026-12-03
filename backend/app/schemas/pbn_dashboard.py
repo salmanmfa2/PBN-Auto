@@ -35,11 +35,27 @@ class PbnDashboardAvailableFilters(BaseModel):
     rumpun: list[str]
 
 
+class PbnRetirementBreakdownItem(BaseModel):
+    label: str
+    count: int
+
+
+class PbnRetirementHorizon(BaseModel):
+    months: int
+    label: str
+    total: int
+    by_eselon: list[PbnRetirementBreakdownItem]
+    top_units: list[PbnRetirementBreakdownItem]
+
+
 class PbnDashboardResponse(BaseModel):
     dataset_id: str
     sheet_name: str
     total_employees: int
     retirement_count: int = 0
+    retirement_forecast: list[PbnRetirementHorizon] = Field(default_factory=list)
+    rotation_count: int = 0
+    tenure_distribution: list[PbnDashboardCount] = Field(default_factory=list)
     sex_distribution: list[PbnDashboardCount]
     age_group_distribution: list[PbnDashboardCount]
     region_distribution: list[PbnDashboardCount]
@@ -61,10 +77,69 @@ class PbnDashboardRetirementPerson(BaseModel):
     nama_gelar: str | None = None
     unit_eselon_ii: str | None = None
     jabatan: str | None = None
+    eselon: str | None = None
     age: str
+    tanggal_pensiun: str
 
 
 class PbnDashboardRetirementPeopleResponse(BaseModel):
     dataset_id: str
     sheet_name: str
     people: list[PbnDashboardRetirementPerson]
+
+
+class PbnDashboardRotationPerson(BaseModel):
+    nip: str | None = None
+    nama_gelar: str | None = None
+    unit_eselon_ii: str | None = None
+    jabatan: str | None = None
+    eselon: str | None = None
+    tmt_jabatan: str | None = None
+    masa_jabatan: str
+
+
+class PbnDashboardRotationPeopleResponse(BaseModel):
+    dataset_id: str
+    sheet_name: str
+    threshold_years: int
+    people: list[PbnDashboardRotationPerson]
+
+
+class PbnAbkUnitItem(BaseModel):
+    id: int
+    unit_name: str
+    kode_unit: str | None = None
+    unit_type: str | None = None
+    kelas: str | None = None
+    provinsi: str | None = None
+    region: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    total_bezetting: int
+    total_standard: int | None = None
+    total_fulfillment_pct: float | None = None
+    staff_bezetting: int
+    staff_standard: int | None = None
+    staff_fulfillment_pct: float | None = None
+    retiring_1y_total: int
+    retiring_1y_staff: int
+
+
+class PbnAbkMapSummary(BaseModel):
+    total_units: int
+    mapped_units: int
+    configured_total_units: int
+    configured_staff_units: int
+    overall_total_bezetting: int
+    overall_total_standard: int
+    overall_total_fulfillment_pct: float | None = None
+    overall_staff_bezetting: int
+    overall_staff_standard: int
+    overall_staff_fulfillment_pct: float | None = None
+
+
+class PbnAbkMapResponse(BaseModel):
+    dataset_id: str
+    sheet_name: str
+    summary: PbnAbkMapSummary
+    units: list[PbnAbkUnitItem]

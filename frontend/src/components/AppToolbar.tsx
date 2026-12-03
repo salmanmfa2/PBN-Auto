@@ -49,6 +49,15 @@ const themeOptions: Array<{
 
 const PATCH_NOTES = [
   {
+    version: '1.7.0',
+    label: '1.7.0',
+    items: [
+      'Pemutakhiran Insight Hub — Proyeksi Mutasi: menambahkan panel Proyeksi Gelombang Pensiun (3 bulan hingga 5 tahun) per Eselon & Unit Eselon II terdampak, tabel popup daftar pegawai mendekati pensiun (dengan Eselon & Tanggal Pensiun), kartu Perlu Evaluasi Rotasi (masa jabatan >= 4 tahun), dan grafik Distribusi Masa Jabatan.',
+      'Pemutakhiran Insight Hub — Analisis Standardisasi: menambahkan Peta Pemenuhan Standar Pegawai (Bezetting vs. ABK) interaktif di seluruh Indonesia dengan pemisahan Total Standar dan Standar Staf (Eselon ID 5, 7, 8, 9, 10) serta simulasi Proyeksi -1 Tahun Pensiun.',
+      'Pengaturan Standar Unit (ABK) dipindahkan ke tab Standardisasi Unit pada Insight Hub dan dibuka melalui popup untuk Super Admin/God User, dengan edit langsung serta template/impor Excel dan referensi koordinat dari Referensi_lokasi.xlsx.',
+    ],
+  },
+  {
     version: '1.6.0',
     label: '1.6.0',
     items: [
@@ -95,7 +104,7 @@ const PATCH_NOTES = [
       'Penyusunan Kandidat menambahkan workspace, pemilihan kandidat, Pertimbangan, staging data yang dapat diedit, dan ekspor Single/Batch ke PPTX.',
       'Ekspor Single menggunakan satu slide per kandidat. Ekspor Batch menggunakan dua profil per slide.',
       'Kolom Masa Kerja pada Batch dihitung dari TMT Jabatan; Tour of Duty pada format Single diambil dari tiga riwayat Jabatan pertama.',
-      'Insight Hub Beta mendukung pencarian nama, pemilihan kolom tabel, ekspor kolom pilihan, dan kartu Employee Nearing Retirement sebagai pengganti Pendidikan Dominan.',
+      'Insight Hub mendukung pencarian nama, pemilihan kolom tabel, ekspor kolom pilihan, dan kartu Employee Nearing Retirement sebagai pengganti Pendidikan Dominan.',
       'Set Auth Menu kini mendukung Minimum Edit Guest/Level 0 untuk seluruh kebijakan menu, selama tidak lebih rendah dari Minimum View.',
     ],
   },
@@ -109,7 +118,7 @@ const PATCH_NOTES = [
       'Toolbar menyediakan pilihan Legacy UI. Preferensi tersimpan untuk pengguna masuk; pilihan guest berlaku untuk sesi browser saat ini.',
       'Akun baru dan akun yang dikelola Admin menolak username yang mengandung whitespace. Toolbar menampilkan hitung mundur sesi dan menyediakan refresh token tanpa memasukkan ulang password.',
       'UI seluruh modul disempurnakan untuk memberikan pengalaman yang lebih konsisten.',
-      'Menu Insight Hub lama dihapus; Insight Hub Beta tetap tersedia.',
+      'Menu Insight Hub lama dihapus; Insight Hub database tetap tersedia.',
       'Perbandingan Unit Eselon II menampilkan Pemberian Koreksi (%). Sinkronisasi pegawai juga mengenali nama Kanwil panjang dan memakai ID referensi kanonis yang sudah ada.',
       'Prototipe tab Jabatan tetap direncanakan dan tidak diaktifkan sampai pemetaan pegawai, unit, dan aturan periode dikonfirmasi.',
       'Layanan backend Kinerja dan Pelantikan dirapikan menjadi modul berdasarkan alur kerja.',
@@ -276,7 +285,7 @@ export function AppToolbar() {
   const [sessionRemainingSeconds, setSessionRemainingSeconds] = useState<number | null>(null);
   const [sessionRefreshing, setSessionRefreshing] = useState(false);
   const [activeDialog, setActiveDialog] = useState<ToolbarDialog>(null);
-  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.6.0');
+  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.0');
   const [apiTestState, setApiTestState] = useState<ApiTestState>('idle');
   const [apiDiagnostics, setApiDiagnostics] = useState<apiClient.ApiDiagnostic[]>([]);
   const [apiElapsedMs, setApiElapsedMs] = useState<number | null>(null);
@@ -826,10 +835,10 @@ export function AppToolbar() {
               </ToolbarActionButton>
 
               <ToolbarActionButton
-                tooltip="Patch Notes (v1.6.0)"
+                tooltip="Patch Notes (v1.7.0)"
                 ariaLabel="Buka Patch Notes"
                 onClick={() => {
-                  setSelectedPatchVersion('1.6.0');
+                  setSelectedPatchVersion('1.7.0');
                   setActiveDialog('patch');
                 }}
               >

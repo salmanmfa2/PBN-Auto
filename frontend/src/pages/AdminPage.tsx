@@ -49,7 +49,7 @@ const emptyForm: UserForm = {
 
 const menuAccessLabels: Record<MenuAccessKey, string> = {
   analytics: 'PBN Analytics',
-  'insights-beta': 'Insight Hub Beta',
+  'insights-beta': 'Insight Hub',
   'analisis-kinerja': 'Analisis Kinerja DJPb',
   'analisis-mutasi': 'Analisis Mutasi/Promosi',
   'penyusunan-kandidat': 'Penyusunan Kandidat',
@@ -1932,6 +1932,7 @@ export default function AdminPage() {
                 )}
               </section>
             )}
+
           </div>
         </div>
       </div>

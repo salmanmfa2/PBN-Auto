@@ -2,7 +2,7 @@
 
 A full-stack modular web application for PBN data cleaning and analytics. The web application is named MPK Workspace; PBN Cleaner remains the project and repository name.
 
-Current web update: **1.6.0** — [Web update notes](./Update%20Notes/Update%20Notes%201.6.0%20Web.md). Earlier implementation updates are documented in [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
+Current web update: **1.7.0** — [Web update notes](./Update%20Notes/Update%20Notes%201.7.0%20Web.md). Earlier implementation updates are documented in [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
 
 ## Features
 
@@ -12,8 +12,7 @@ Current web update: **1.6.0** — [Web update notes](./Update%20Notes/Update%20N
 | **Duplicate Removal** | ✅ Live | Select columns as unique key; deduplication with stats |
 | **Column Management** | ✅ Live | Hide/remove columns; inline rename with preview table |
 | **Export** | ✅ Live | Download as `.csv` or `.xlsx` |
-| **Insight Hub** | ✅ Live | PBN Open + Edu + HB employee analytics and distributions |
-| **Insight Hub Beta** | ✅ Live | Database-backed PBN Open dashboard and employee search |
+| **Insight Hub** | ✅ Live | PBN Open + Edu + HB employee analytics, database retirement/rotation outlook, and 38-province ABK standardization map |
 | **Analisis Kinerja DJPb (web)** | ✅ Live | Quarter-specific performance dashboards, comparisons, records, and exports |
 | **Manajemen Plt./Plh.** | ✅ Live | Position-monitoring records, notifications, employee lookup, and Excel export |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Live | Multi-sheet agenda workflow, employee matching, previews, selective document downloads, and appendix generation |
@@ -188,8 +187,8 @@ The app uses **React Router v7** for URL-based navigation:
 |---|---|---|
 | `/` | LandingPage | Feature selector with cards for each module |
 | `/pbn-analytics` | AnalyticsPage | PBN dataset cleaning (active) |
-| `/insights` | InsightHubPage | Employee analytics and distributions |
-| `/insights-beta` | InsightHubBetaPage | Beta dashboard experience |
+| `/insights` | InsightHubPage | Canonical employee analytics with Overview, Proyeksi Pensiun, and Standardisasi Unit tabs |
+| `/insights-beta` | Redirect | Legacy route redirect to `/insights` |
 | `/analisis-kinerja` | PerformanceAnalysisPage | Kinerja DJPb analysis, records, dashboard, and corrections |
 | `/undangan-pelantikan` | PelantikanAgendaPage | Pelantikan agenda and document generation |
 | `/manajemen-plt-plh` | PltPlhManagementPage | Alternate-management monitoring and document workflows |

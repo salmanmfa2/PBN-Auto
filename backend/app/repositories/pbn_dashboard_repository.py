@@ -1,4 +1,6 @@
 import logging
+from threading import Lock
+from time import monotonic
 
 import pandas as pd
 from sqlalchemy.exc import SQLAlchemyError
@@ -8,6 +10,18 @@ from app.storage.dataset_store import DatasetStore
 
 
 logger = logging.getLogger(__name__)
+
+_CACHE_TTL_SECONDS = 300.0
+_CACHE_LOCK = Lock()
+_CACHED_SOURCE: pd.DataFrame | None = None
+_CACHED_AT: float = 0.0
+
+
+def invalidate_pbnopen_source_cache() -> None:
+    global _CACHED_SOURCE, _CACHED_AT
+    with _CACHE_LOCK:
+        _CACHED_SOURCE = None
+        _CACHED_AT = 0.0
 
 
 def load_dataset_sheet(
@@ -25,8 +39,13 @@ def load_dataset_sheet(
 
 
 def load_pbnopen_source() -> pd.DataFrame:
+    global _CACHED_SOURCE, _CACHED_AT
+    now = monotonic()
+    with _CACHE_LOCK:
+        if _CACHED_SOURCE is not None and (now - _CACHED_AT) < _CACHE_TTL_SECONDS:
+            return _CACHED_SOURCE.copy(deep=False)
     try:
-        return pd.read_sql_table("fetch_pbnopen", engine, schema="pbncleaner")
+        loaded = pd.read_sql_table("fetch_pbnopen", engine, schema="pbncleaner")
     except (SQLAlchemyError, ValueError) as exc:
         logger.error(
             "Unable to read pbncleaner.fetch_pbnopen (error_type=%s).",
@@ -36,3 +55,7 @@ def load_pbnopen_source() -> pd.DataFrame:
             "Could not read database table 'pbncleaner.fetch_pbnopen'. "
             "Check database connectivity and table availability."
         ) from exc
+    with _CACHE_LOCK:
+        _CACHED_SOURCE = loaded
+        _CACHED_AT = monotonic()
+    return loaded.copy(deep=False)

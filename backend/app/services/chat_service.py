@@ -35,7 +35,7 @@ def _request_completion(messages: list[ChatMessage]) -> str:
                 "capabilities are: PBN Analytics uploads CSV/Excel datasets, applies listed cleaning "
                 "methods, and exports supported CSV/Excel/PPTX outputs; Insight Hub provides the "
                 "PBN Open + Edu + HB employee dashboard when the user has a compatible cleaned "
-                "dataset; Insight Hub Beta is a web dashboard backed by pbncleaner.fetch_pbnopen; "
+                "dataset; Insight Hub is a web dashboard backed by pbncleaner.fetch_pbnopen; "
                 "only Super Admins can replace that source from Admin by uploading a CSV whose "
                 "columns match the table and confirming the replacement; Manajemen Plt./Plh. is a "
                 "web-only monitoring table with authorized Admin/Super Admin record management; "

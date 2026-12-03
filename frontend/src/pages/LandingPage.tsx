@@ -57,12 +57,12 @@ const features: Feature[] = [
   },
   {
     key: 'insights-beta',
-    title: 'Insight Hub Beta',
+    title: 'Insight Hub',
     subtitle: 'Dasbor demografi & distribusi pegawai langsung dari basis data PBN',
     group: 'Analytics & Insight',
-    status: 'beta',
+    status: 'ready',
     icon: 'dashboard',
-    path: '/insights-beta',
+    path: '/insights',
   },
   {
     key: 'analisis-mutasi',

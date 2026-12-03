@@ -1,4 +1,4 @@
-from collections import Counter
+﻿from collections import Counter
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 import math
@@ -9,6 +9,7 @@ import pandas as pd
 
 from app.repositories import pbn_dashboard_repository
 from app.schemas.pbn_dashboard import PbnDashboardFilters
+from app.services import unit_standard_service
 
 
 
@@ -188,6 +189,7 @@ def _format_age_years_months(birth_date: date, today: date) -> str:
 def _iter_nearing_retirement_rows(
     source: pd.DataFrame,
     today: date,
+    months: int = 3,
 ) -> list[tuple[pd.Series, date, date]]:
     birth_date_column = next(
         (
@@ -217,7 +219,7 @@ def _iter_nearing_retirement_rows(
     )
     if eselon_id_column is None and eselon_label_column is None:
         return []
-    three_month_end = _add_months(today, 3)
+    three_month_end = _add_months(today, months)
     matches: list[tuple[pd.Series, date, date]] = []
     for _, row in source.iterrows():
         birth_date = _parse_birth_date(row[birth_date_column])
@@ -243,6 +245,107 @@ def _iter_nearing_retirement_rows(
 
 def _count_nearing_retirement(source: pd.DataFrame, today: date) -> int:
     return len(_iter_nearing_retirement_rows(source, today))
+
+
+RETIREMENT_HORIZONS = (
+    (3, "3 Bulan"),
+    (6, "6 Bulan"),
+    (12, "1 Tahun"),
+    (36, "3 Tahun"),
+    (60, "5 Tahun"),
+)
+ROTATION_THRESHOLD_YEARS = 4
+TENURE_GROUPS = ("<1 Th", "1 - 3 Th", "4 - 5 Th", "6+ Th", "Tidak diketahui")
+ESELON_GROUP_ORDER = (
+    "Eselon II",
+    "Eselon III",
+    "Eselon IV",
+    "Fungsional",
+    "Pelaksana",
+    "Lainnya",
+    "Tidak diketahui",
+)
+
+
+def _eselon_group(value: Any) -> str:
+    text = _display_category(value)
+    if text == "Tidak diketahui":
+        return text
+    head = text.split(".")[0].strip().upper()
+    if head in {"II", "III", "IV"}:
+        return f"Eselon {head}"
+    lowered = text.casefold()
+    if "fungs" in lowered:
+        return "Fungsional"
+    if "pelaksana" in lowered:
+        return "Pelaksana"
+    return "Lainnya"
+
+
+def _tenure_group(value: Any) -> str:
+    if pd.isna(value):
+        return "Tidak diketahui"
+    if value < 1:
+        return "<1 Th"
+    if value <= 3:
+        return "1 - 3 Th"
+    if value <= 5:
+        return "4 - 5 Th"
+    return "6+ Th"
+
+
+def _tenure_distribution(tenure: pd.Series) -> list[dict[str, Any]]:
+    total = len(tenure)
+    counts = Counter(_tenure_group(value) for value in tenure.tolist())
+    return [
+        {
+            "label": group,
+            "count": counts.get(group, 0),
+            "percentage": round(counts.get(group, 0) * 100 / total, 1) if total else 0,
+        }
+        for group in TENURE_GROUPS
+    ]
+
+
+def _rotation_mask(tenure: pd.Series) -> pd.Series:
+    return tenure.ge(ROTATION_THRESHOLD_YEARS).fillna(False).astype(bool)
+
+
+def _build_retirement_forecast(
+    source: pd.DataFrame,
+    columns: Mapping[str, Any],
+    today: date,
+) -> list[dict[str, Any]]:
+    longest = RETIREMENT_HORIZONS[-1][0]
+    rows = _iter_nearing_retirement_rows(source, today, longest)
+    unit_column = columns["unit"]
+    eselon_column = columns["eselon"]
+    forecast = []
+    for months, label in RETIREMENT_HORIZONS:
+        horizon_end = _add_months(today, months)
+        selected = [row for row, _, retirement_date in rows if retirement_date <= horizon_end]
+        eselon_counts = Counter(_eselon_group(row[eselon_column]) for row in selected)
+        unit_counts = Counter(_display_category(row[unit_column]) for row in selected)
+        forecast.append(
+            {
+                "months": months,
+                "label": label,
+                "total": len(selected),
+                "by_eselon": [
+                    {"label": group, "count": eselon_counts[group]}
+                    for group in ESELON_GROUP_ORDER
+                    if eselon_counts.get(group)
+                ],
+                "top_units": [
+                    {"label": unit, "count": count}
+                    for unit, count in sorted(
+                        unit_counts.items(),
+                        key=lambda item: (-item[1], item[0].casefold()),
+                    )[:5]
+                ],
+            }
+        )
+    return forecast
 
 
 def _distribution(values: list[str], total: int) -> list[dict[str, Any]]:
@@ -421,17 +524,25 @@ def _build_dashboard_result(
     ]
 
     retirement_count = 0
+    retirement_forecast: list[dict[str, Any]] = []
+    current_date = today or date.today()
     if dataset_id == "pbncleaner.fetch_pbnopen":
-        retirement_count = _count_nearing_retirement(
+        retirement_count = _count_nearing_retirement(data.source, current_date)
+        retirement_forecast = _build_retirement_forecast(
             data.source,
-            today or date.today(),
+            columns,
+            current_date,
         )
+    tenure = _completed_tenure_years(source[columns["tmt_jabatan"]], current_date)
 
     return {
         "dataset_id": dataset_id,
         "sheet_name": data.sheet_name,
         "total_employees": total,
         "retirement_count": retirement_count,
+        "retirement_forecast": retirement_forecast,
+        "rotation_count": int(_rotation_mask(tenure).sum()),
+        "tenure_distribution": _tenure_distribution(tenure),
         "sex_distribution": _distribution(
             source[columns["sex"]].map(_display_category).tolist(), total
         ),
@@ -568,11 +679,14 @@ def _build_dashboard_people_result(
     return {"dataset_id": dataset_id, "sheet_name": sheet_name, "people": people}
 
 
+
 RETIREMENT_COLUMN_ALIASES = {
     "nip": ("nip",),
     "nama_gelar": ("nama gelar", "nama", "nama/nip", "nama lengkap"),
     "unit_eselon_ii": ("unit eselon ii",),
     "jabatan": ("jabatan", "jabatan saat ini", "jabatan lama"),
+    "eselon": ("eselon",),
+    "tmt_jabatan": ("tmt jabatan",),
 }
 
 
@@ -586,10 +700,17 @@ def _row_text(row: pd.Series, column_name: str | None) -> str | None:
     return text or None
 
 
+def _format_date_id(value: date) -> str:
+    return value.strftime("%d/%m/%Y")
+
+
 def get_pbnopen_retirement_people(
     filters: PbnDashboardFilters,
     today: date | None = None,
+    horizon_months: int = 3,
 ) -> dict[str, Any]:
+    if not 1 <= horizon_months <= 120:
+        raise ValueError("Retirement horizon must be between 1 and 120 months.")
     effective_today = today or date.today()
     original_source = pbn_dashboard_repository.load_pbnopen_source()
     data = _filter_dashboard_data(
@@ -599,7 +720,11 @@ def get_pbnopen_retirement_people(
         effective_today,
     )
     resolved, _ = _resolve_alias_columns(data.source, RETIREMENT_COLUMN_ALIASES)
-    matches = _iter_nearing_retirement_rows(data.source, effective_today)
+    matches = _iter_nearing_retirement_rows(
+        data.source,
+        effective_today,
+        horizon_months,
+    )
     matches.sort(
         key=lambda item: (
             item[2],
@@ -612,12 +737,226 @@ def get_pbnopen_retirement_people(
             "nama_gelar": _row_text(row, resolved.get("nama_gelar")),
             "unit_eselon_ii": _row_text(row, resolved.get("unit_eselon_ii")),
             "jabatan": _row_text(row, resolved.get("jabatan")),
+            "eselon": _row_text(row, resolved.get("eselon")),
             "age": _format_age_years_months(birth_date, effective_today),
+            "tanggal_pensiun": _format_date_id(retirement_date),
         }
-        for row, birth_date, _ in matches
+        for row, birth_date, retirement_date in matches
     ]
     return {
         "dataset_id": "pbncleaner.fetch_pbnopen",
         "sheet_name": data.sheet_name,
         "people": people,
+    }
+
+
+def get_pbnopen_rotation_people(
+    filters: PbnDashboardFilters,
+    today: date | None = None,
+) -> dict[str, Any]:
+    effective_today = today or date.today()
+    original_source = pbn_dashboard_repository.load_pbnopen_source()
+    data = _filter_dashboard_data(
+        original_source,
+        filters,
+        "fetch_pbnopen",
+        effective_today,
+    )
+    resolved, _ = _resolve_alias_columns(data.source, RETIREMENT_COLUMN_ALIASES)
+    tmt_column = data.columns["tmt_jabatan"]
+    tenure = _completed_tenure_years(data.source[tmt_column], effective_today)
+    selected = data.source.loc[_rotation_mask(tenure)]
+    entries = []
+    for _, row in selected.iterrows():
+        start_date = _parse_birth_date(row[tmt_column])
+        entries.append((row, start_date))
+    entries.sort(
+        key=lambda item: (
+            item[1] or effective_today,
+            (_row_text(item[0], resolved.get("nama_gelar")) or "").casefold(),
+        )
+    )
+    people = [
+        {
+            "nip": _row_text(row, resolved.get("nip")),
+            "nama_gelar": _row_text(row, resolved.get("nama_gelar")),
+            "unit_eselon_ii": _row_text(row, resolved.get("unit_eselon_ii")),
+            "jabatan": _row_text(row, resolved.get("jabatan")),
+            "eselon": _row_text(row, resolved.get("eselon")),
+            "tmt_jabatan": _format_date_id(start_date) if start_date else None,
+            "masa_jabatan": (
+                _format_age_years_months(start_date, effective_today)
+                if start_date
+                else f"≥ {ROTATION_THRESHOLD_YEARS} Y"
+            ),
+        }
+        for row, start_date in entries
+    ]
+    return {
+        "dataset_id": "pbncleaner.fetch_pbnopen",
+        "sheet_name": data.sheet_name,
+        "threshold_years": ROTATION_THRESHOLD_YEARS,
+        "people": people,
+    }
+
+
+def _pct_or_none(bezetting: int, standard: int | None) -> float | None:
+    if standard is None or standard <= 0:
+        return None
+    return round(bezetting * 100.0 / standard, 1)
+
+
+def get_pbnopen_abk_map(
+    filters: PbnDashboardFilters,
+    db: Any,
+    today: date | None = None,
+) -> dict[str, Any]:
+    effective_today = today or date.today()
+    original_source = pbn_dashboard_repository.load_pbnopen_source()
+    data = _filter_dashboard_data(
+        original_source,
+        filters,
+        "fetch_pbnopen",
+        effective_today,
+    )
+    source = data.source
+    standards_data = unit_standard_service.list_unit_standards(db)
+    unit_col = next(
+        (
+            col
+            for col in source.columns
+            if _normalize_column_name(col) == "unitkerja"
+        ),
+        None,
+    )
+    if unit_col is None:
+        unit_col = data.columns["unit"]
+
+    eselon_id_col = next(
+        (
+            col
+            for col in source.columns
+            if _normalize_column_name(col) == "eselonid"
+        ),
+        None,
+    )
+    birth_col = next(
+        (
+            col
+            for col in source.columns
+            if _normalize_column_name(col) == "tanggallahir"
+        ),
+        None,
+    )
+    eselon_label_col = data.columns["eselon"]
+    one_year_end = _add_months(effective_today, 12)
+
+    counts_by_unit: dict[str, dict[str, int]] = {}
+    for _, row in source.iterrows():
+        unit_name = unit_standard_service.normalize_unit_kerja_name(row[unit_col])
+        if not unit_name:
+            continue
+        key = unit_name.casefold()
+        bucket = counts_by_unit.setdefault(
+            key,
+            {
+                "total": 0,
+                "staff": 0,
+                "ret_total": 0,
+                "ret_staff": 0,
+            },
+        )
+        bucket["total"] += 1
+
+        eselon_id = 0
+        if eselon_id_col is not None:
+            try:
+                eselon_id = int(row[eselon_id_col])
+            except (TypeError, ValueError):
+                eselon_id = 0
+        elif eselon_label_col is not None:
+            label = _display_category(row[eselon_label_col]).casefold()
+            if label in {"ii.a", "fungs. ahli madya"}:
+                eselon_id = 2 if label == "ii.a" else 11
+
+        is_staff = eselon_id in unit_standard_service.STAFF_ESELON_IDS
+        if is_staff:
+            bucket["staff"] += 1
+
+        if birth_col is not None:
+            birth_date = _parse_birth_date(row[birth_col])
+            if birth_date is not None:
+                ret_age = 60 if eselon_id in RETIREMENT_60_ESELON_IDS else 58
+                ret_date = _add_months(birth_date, ret_age * 12)
+                if effective_today < ret_date <= one_year_end:
+                    bucket["ret_total"] += 1
+                    if is_staff:
+                        bucket["ret_staff"] += 1
+
+    unit_items: list[dict[str, Any]] = []
+    overall_total_bez = 0
+    overall_total_std = 0
+    overall_staff_bez = 0
+    overall_staff_std = 0
+    configured_total_units = 0
+    configured_staff_units = 0
+    mapped_units = 0
+
+    for std_unit in standards_data["units"]:
+        key = std_unit["unit_name"].casefold()
+        bucket = counts_by_unit.get(key, {"total": 0, "staff": 0, "ret_total": 0, "ret_staff": 0})
+        total_bez = bucket["total"]
+        staff_bez = bucket["staff"]
+        total_std = std_unit["total_standard"]
+        staff_std = std_unit["staff_standard"]
+
+        if std_unit["latitude"] is not None and std_unit["longitude"] is not None:
+            mapped_units += 1
+        if total_std is not None and total_std > 0:
+            configured_total_units += 1
+            overall_total_bez += total_bez
+            overall_total_std += total_std
+        if staff_std is not None and staff_std > 0:
+            configured_staff_units += 1
+            overall_staff_bez += staff_bez
+            overall_staff_std += staff_std
+
+        unit_items.append(
+            {
+                "id": std_unit["id"],
+                "unit_name": std_unit["unit_name"],
+                "kode_unit": std_unit["kode_unit"],
+                "unit_type": std_unit["unit_type"],
+                "kelas": std_unit["kelas"],
+                "provinsi": std_unit["provinsi"],
+                "region": std_unit["region"],
+                "latitude": std_unit["latitude"],
+                "longitude": std_unit["longitude"],
+                "total_bezetting": total_bez,
+                "total_standard": total_std,
+                "total_fulfillment_pct": _pct_or_none(total_bez, total_std),
+                "staff_bezetting": staff_bez,
+                "staff_standard": staff_std,
+                "staff_fulfillment_pct": _pct_or_none(staff_bez, staff_std),
+                "retiring_1y_total": bucket["ret_total"],
+                "retiring_1y_staff": bucket["ret_staff"],
+            }
+        )
+
+    return {
+        "dataset_id": "pbncleaner.fetch_pbnopen",
+        "sheet_name": data.sheet_name,
+        "summary": {
+            "total_units": len(unit_items),
+            "mapped_units": mapped_units,
+            "configured_total_units": configured_total_units,
+            "configured_staff_units": configured_staff_units,
+            "overall_total_bezetting": overall_total_bez,
+            "overall_total_standard": overall_total_std,
+            "overall_total_fulfillment_pct": _pct_or_none(overall_total_bez, overall_total_std),
+            "overall_staff_bezetting": overall_staff_bez,
+            "overall_staff_standard": overall_staff_std,
+            "overall_staff_fulfillment_pct": _pct_or_none(overall_staff_bez, overall_staff_std),
+        },
+        "units": unit_items,
     }

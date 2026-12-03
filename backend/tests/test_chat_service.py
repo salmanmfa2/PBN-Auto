@@ -47,7 +47,7 @@ class ChatServiceTests(unittest.TestCase):
         system_prompt = request["messages"][0]["content"]
         self.assertIn("Do not invent menu names, routes, permissions", system_prompt)
         self.assertIn("do not claim the app performs OCR", system_prompt)
-        self.assertIn("Insight Hub Beta is a web dashboard backed by pbncleaner.fetch_pbnopen", system_prompt)
+        self.assertIn("Insight Hub is a web dashboard backed by pbncleaner.fetch_pbnopen", system_prompt)
         self.assertIn("only Super Admins can replace that source", system_prompt)
         self.assertIn("Analisis Kinerja DJPb is a publicly readable web feature", system_prompt)
         self.assertIn("only Super Admins can replace a period's full CSV dataset", system_prompt)

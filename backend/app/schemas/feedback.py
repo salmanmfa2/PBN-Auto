@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 FeedbackMenu = Literal[
     "Overall",
     "PBN Analytics",
-    "Insight Hub Beta",
+    "Insight Hub",
     "Analisis Kinerja DJPb",
     "Analisis Mutasi/Promosi",
     "Penyusunan Kandidat",

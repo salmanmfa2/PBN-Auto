@@ -29,6 +29,7 @@ from app.api import (
     plt_plh,
     pdf_summary,
     stored_datasets,
+    unit_standards,
     upload,
 )
 from app.history_db import init_history_db
@@ -52,14 +53,18 @@ CONFIG = _load_config()
 def _get_cors_origins() -> list[str]:
     raw = os.getenv("CORS_ORIGINS", "").strip()
     if raw:
-        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    else:
+        configured = CONFIG.get("cors_origins", [])
+        origins = [origin.strip() for origin in configured if origin.strip()]
 
-    configured = CONFIG.get("cors_origins", [])
-    if configured:
-        return [origin.strip() for origin in configured if origin.strip()]
-
-    raw = "http://localhost:5173,http://127.0.0.1:5173"
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+    for local_origin in (
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ):
+        if local_origin not in origins:
+            origins.append(local_origin)
+    return origins
 
 
 HOST = os.getenv("APP_HOST", "0.0.0.0")
@@ -113,6 +118,7 @@ app.include_router(pelantikan_agenda.router)
 app.include_router(performance_kinerja.router)
 app.include_router(plt_plh.router)
 app.include_router(stored_datasets.router)
+app.include_router(unit_standards.router)
 app.include_router(pdf_summary.router)
 
 

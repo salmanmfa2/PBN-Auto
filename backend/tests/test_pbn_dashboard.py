@@ -1,4 +1,4 @@
-import unittest
+﻿import unittest
 from datetime import date, datetime
 from io import BytesIO
 from unittest.mock import patch
@@ -15,6 +15,7 @@ from app.services.pbn_dashboard_service import (
     get_pbn_dashboard_people,
     get_pbnopen_dashboard_people,
     get_pbnopen_retirement_people,
+    get_pbnopen_rotation_people,
 )
 from app.storage.dataset_store import DatasetStore
 
@@ -31,9 +32,15 @@ class PbnDashboardRouteTests(unittest.TestCase):
 
         self.assertIn(("/insights/pbn/dashboard/{dataset_id}", "POST"), registered_routes)
         self.assertIn(("/insights/pbn/dashboard/{dataset_id}/people", "POST"), registered_routes)
+        self.assertIn(("/insights/pbn/database/dashboard", "POST"), registered_routes)
+        self.assertIn(("/insights/pbn/database/dashboard/people", "POST"), registered_routes)
+        self.assertIn(("/insights/pbn/database/dashboard/retirement-people", "POST"), registered_routes)
+        self.assertIn(("/insights/pbn/database/dashboard/rotation-people", "POST"), registered_routes)
+        self.assertIn(("/insights/pbn/database/dashboard/abk-map", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard/people", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard/retirement-people", "POST"), registered_routes)
+        self.assertIn(("/insights-beta/pbn/dashboard/rotation-people", "POST"), registered_routes)
         self.assertIn(("/admin/pbnopen-data-source/validate", "POST"), registered_routes)
         self.assertIn(("/admin/pbnopen-data-source/replace", "POST"), registered_routes)
         self.assertIn(("/export/powerpoint/baperjakat/{dataset_id}", "POST"), registered_routes)
@@ -176,26 +183,101 @@ class PbnDashboardTests(unittest.TestCase):
                     "nama_gelar": "II A",
                     "unit_eselon_ii": "Unit A",
                     "jabatan": "Kepala Kanwil",
+                    "eselon": "II.A",
                     "age": "59 Y 11 M",
+                    "tanggal_pensiun": "15/11/2026",
                 },
                 {
                     "nip": "002",
                     "nama_gelar": "Fungs Ahli Madya",
                     "unit_eselon_ii": "Unit B",
                     "jabatan": "Analis Madya",
+                    "eselon": "Fungs. Ahli Madya",
                     "age": "59 Y 10 M",
+                    "tanggal_pensiun": "15/12/2026",
                 },
                 {
                     "nip": "003",
                     "nama_gelar": "IV A",
                     "unit_eselon_ii": "Unit C",
                     "jabatan": "Kepala Seksi",
+                    "eselon": "IV.A",
                     "age": "57 Y 10 M",
+                    "tanggal_pensiun": "15/12/2026",
                 },
             ],
         )
         self.assertEqual(len(filtered["people"]), 1)
         self.assertEqual(filtered["people"][0]["nip"], "003")
+
+    def _forecast_source(self) -> pd.DataFrame:
+        return pd.DataFrame({
+            "Nama Gelar": ["A", "B", "C", "D"],
+            "NIP": ["1", "2", "3", "4"],
+            "Jabatan": ["J1", "J2", "J3", "J4"],
+            "Tanggal Lahir": ["15/11/1968", "01/03/1969", "01/01/1971", "01/01/1990"],
+            "Eselon": ["IV.A", "III.A", "Pelaksana", "Fungs. Ahli Madya"],
+            "Eselon ID": [4, 3, 8, 11],
+            "Sex": ["M"] * 4,
+            "Usia (th.)": [57, 57, 55, 36],
+            "TMT Jabatan": ["01/01/2000", "01/06/2022", "01/01/2024", None],
+            "Pendidikan Terakhir (Short)": ["S1"] * 4,
+            "Rumpun Pdd Terakhir": ["Teknik"] * 4,
+            "Region Homebase": ["West"] * 4,
+            "Unit Eselon II": ["Unit A", "Unit A", "Unit B", "Unit B"],
+            "Agama": ["Islam"] * 4,
+        })
+
+    def test_database_retirement_forecast_buckets_horizons_and_eselon(self) -> None:
+        with patch(
+            "app.repositories.pbn_dashboard_repository.load_pbnopen_source",
+            return_value=self._forecast_source(),
+        ):
+            result = build_pbnopen_dashboard(
+                PbnDashboardFilters(),
+                today=date(2026, 10, 19),
+            )
+            people_6m = get_pbnopen_retirement_people(
+                PbnDashboardFilters(),
+                today=date(2026, 10, 19),
+                horizon_months=6,
+            )
+
+        forecast = {item["months"]: item for item in result["retirement_forecast"]}
+        self.assertEqual(
+            [forecast[m]["total"] for m in (3, 6, 12, 36, 60)],
+            [1, 2, 2, 3, 3],
+        )
+        self.assertEqual(
+            forecast[6]["by_eselon"],
+            [{"label": "Eselon III", "count": 1}, {"label": "Eselon IV", "count": 1}],
+        )
+        self.assertEqual(forecast[6]["top_units"], [{"label": "Unit A", "count": 2}])
+        self.assertEqual([p["nip"] for p in people_6m["people"]], ["1", "2"])
+        self.assertEqual(people_6m["people"][1]["tanggal_pensiun"], "01/03/2027")
+
+    def test_database_rotation_count_distribution_and_people(self) -> None:
+        with patch(
+            "app.repositories.pbn_dashboard_repository.load_pbnopen_source",
+            return_value=self._forecast_source(),
+        ):
+            result = build_pbnopen_dashboard(
+                PbnDashboardFilters(),
+                today=date(2026, 10, 19),
+            )
+            people = get_pbnopen_rotation_people(
+                PbnDashboardFilters(),
+                today=date(2026, 10, 19),
+            )
+
+        self.assertEqual(result["rotation_count"], 2)
+        self.assertEqual(
+            {item["label"]: item["count"] for item in result["tenure_distribution"]},
+            {"<1 Th": 0, "1 - 3 Th": 1, "4 - 5 Th": 1, "6+ Th": 1, "Tidak diketahui": 1},
+        )
+        self.assertEqual([p["nip"] for p in people["people"]], ["1", "2"])
+        self.assertEqual(people["people"][0]["masa_jabatan"], "26 Y 9 M")
+        self.assertEqual(people["threshold_years"], 4)
 
     def test_database_people_uses_same_filters_and_shape(self) -> None:
         source = DatasetStore.get(self.dataset_id)["Sheet1"]

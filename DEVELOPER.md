@@ -3,7 +3,7 @@ Developer Guide
 This file helps new contributors (especially juniors) understand where to make changes, how the project is organized, and common development tasks.
 
 **Release scope**
-- The current web update is **1.6.0**. See [web update notes 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [web update notes 1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [web update notes 1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [planned web update 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [web update notes 1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [web update notes 1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [web update notes 1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), and [desktop update notes](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
+- The current web update is **1.7.0**. See [web update notes 1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [web update notes 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [web update notes 1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [web update notes 1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [planned web update 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [web update notes 1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [web update notes 1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [web update notes 1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), and [desktop update notes](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
 - Desktop main navigation is limited to PBN Analytics and Insight Hub and has no login system. The additional web menus and account workflow are web-only.
 - Generate ND Undangan Pelantikan is available to signed-in web users; its all-sheets workflow is the primary route, and document downloads can be selected by unit and modality. Analisis Kinerja DJPb is publicly readable, including Guest mode; Super Admins and the reserved God User can upload or adjust data. It retains multiple quarters, with per-quarter replacement and prior-quarter comparisons. Bahan Pendukung MPK is implemented as a versioned OneDrive-link library in web version **1.6.0**; Simulasi Mutasi remains a web placeholder.
 
@@ -23,7 +23,7 @@ This file helps new contributors (especially juniors) understand where to make c
   - Health: `GET http://localhost:8000/health`.
 - Frontend:
   - From `frontend/`: `npm install` then `npm run dev` for development or `npm run build` for production build.
-  - Routes include `http://localhost:5173/`, `/pbn-analytics`, `/insights`, `/insights-beta`, `/analisis-kinerja`, `/analisis-mutasi`, `/penyusunan-kandidat`, `/manajemen-plt-plh`, `/undangan-pelantikan`, `/summary-pdf-groq`, `/bahan-pendukung-mpk`, `/admin`, and `/login`. The old `/undangan-pelantikan-experimental` paths redirect to the primary workflow.
+  - Routes include `http://localhost:5173/`, `/pbn-analytics`, `/insights`, `/analisis-kinerja`, `/analisis-mutasi`, `/penyusunan-kandidat`, `/manajemen-plt-plh`, `/undangan-pelantikan`, `/summary-pdf-groq`, `/bahan-pendukung-mpk`, `/admin`, and `/login`. `/insights-beta` remains as a redirect for compatibility, and the old `/undangan-pelantikan-experimental` paths redirect to the primary workflow.
 - One-click local launch:
   - Double-click `run-app-testing.bat` from the repo root to start local backend and Vite frontend servers on separate ports.
   - The development backend uses the same database and dataset storage configured for the LAN app. Development writes and startup schema migrations are shared with the live app; use care when testing changes.
@@ -34,13 +34,17 @@ This file helps new contributors (especially juniors) understand where to make c
 
 **Repository layout (important files)**
 - `backend/` — FastAPI app
+  - `app/api/unit_standards.py` — Admin endpoints for `ref_abk_unit` (`total_standard`, `staff_standard` for `eselon_id` 5,7,8,9,10), Excel template/import, and location sync from `backend/data-source/Referensi_lokasi.xlsx`.
+  - `app/services/unit_standard_service.py` — Seeding and CRUD/import logic for `ref_abk_unit`.
+  - `frontend/src/components/insight/AbkMapPanel.tsx` & `WorkforceOutlook.tsx` — 38-province TopoJSON (`frontend/public/maps/indonesia-38-provinces.topo.json`) ABK standardization map (`<75%` red, `75–125%` yellow, `>125%` green), retirement forecast, and rotation evaluation UI.
+  - `frontend/src/services/insightCache.ts` — IndexedDB + `localStorage` caching for the database-backed Insight Hub dashboard, ABK map, TopoJSON, and map preferences (paired with 5-minute TTL caching in `pbn_dashboard_repository.py`).
   - `main.py` — app entrypoint and router registration.
   - `run_server.py` — Uvicorn launcher with dynamic port detection (finds free port starting from 8000).
   - `app/api/cleaning.py` — cleaning endpoints (apply auto-clean, remove columns, rename, remove duplicates, delete rows, header actions).
   - `app/services/cleaning_recommendation_service.py` — compares an uploaded sheet with the verification workbooks and returns a recommendation without modifying the dataset.
   - `templates/verification/` — source-format workbooks used by cleaning-method recommendation.
   - `app/api/insights.py` — PBN dashboard endpoint; filter requests return recalculated full-dataset aggregates.
-  - `app/api/insights_beta.py` — database-backed Insight Hub Beta endpoints for `pbncleaner.fetch_pbnopen`.
+  - `app/api/insights_beta.py` — database-backed Insight Hub endpoints for `pbncleaner.fetch_pbnopen`; canonical frontend routes are under `/insights/pbn/database`, with legacy `/insights-beta` aliases retained.
   - `app/api/plt_plh.py` — Plt./Plh. monitoring API, including the Admin-only PBN Open employee search.
   - `app/api/pelantikan_agenda.py` — owner-scoped agenda, roster upload/matching, participant choices, and ZIP generation API.
   - `app/api/performance_kinerja.py` — public performance dashboard/records/exports, Admin manual-correction and edit-log/undo endpoints, and Super Admin dataset upload/EPRIDE correction-check and sync endpoints.
@@ -54,7 +58,7 @@ This file helps new contributors (especially juniors) understand where to make c
   - `app/services/dataset_service.py` — core DataFrame logic. Routes to programmatic cleaners or parses legacy text rule files.
   - `app/repositories/pbn_dashboard_repository.py` — isolates reads from the shared employee-source table.
   - `app/services/pbn_dashboard_service.py` — validates cleaned dashboard columns, applies filters, and calculates employee totals and chart distributions using the repository.
-  - Insight Hub Beta reuses the same dashboard service calculations and response schemas; it reads `pbncleaner.fetch_pbnopen` from the configured SQLAlchemy engine.
+  - Insight Hub reuses the same dashboard service calculations and response schemas; it reads `pbncleaner.fetch_pbnopen` from the configured SQLAlchemy engine and provides Overview, Proyeksi Pensiun, and Standardisasi Unit tabs.
   - `app/services/kinerja/` — performance workflows split across shared calculations, uploads, corrections, dashboard/cache, record data, queries, and exports. Keep `__init__.py` lightweight; API/auth callers import the specific modules they use.
   - `app/models/performance_kinerja.py` and `app/schemas/performance_kinerja.py` — persisted performance data models and API types.
   - `app/services/pbnopen_import_service.py` — allowlisted source replacement, key-preserving reference-table maintenance, and NIP-based employee synchronization, with preview and transactional apply paths.
@@ -180,7 +184,7 @@ This file helps new contributors (especially juniors) understand where to make c
 - Required output columns are `Sex`, `Usia (th.)`, `TMT Jabatan`, `Eselon`, `Pendidikan Terakhir (Short)`, `Rumpun Pdd Terakhir`, `Region Homebase`, `Unit Eselon II`, and `Agama`. Header matching ignores case and punctuation.
 - PBN Open + Edu + HB cleaning removes apostrophe and backtick characters from string cell values, then converts the eight TMT fields (`TMT JF Keterampilan`, `TMT JF Keahlian`, `TMT JF Ahli Muda`, `TMT JF Ahli Madya`, `TMT Es4`, `TMT Es3`, `TMT Es2`, and `TMT Jabatan`) to datetime values. Unparseable non-empty date values are preserved and reported in the cleaning response/UI. The dashboard calculates tenure from `TMT Jabatan`; rows with missing age/TMT are retained for the full-range view and excluded if that range is narrowed.
 - The popup displays `index`, `Nama`, `Eselon`, `Jabatan`, `Pendidikan Terakhir (Th.)`, `Jurusan`, and `Universitas/Sekolah Tinggi`; `Pendidikan Terakhir (Short)` is used if the requested education label is not present.
-- Database reads are isolated in `app/repositories/pbn_dashboard_repository.py`; keep SQL/source access there and dashboard filtering/aggregation in `pbn_dashboard_service.py`. Insight Hub and Insight Hub Beta share the service behavior.
+- Database reads are isolated in `app/repositories/pbn_dashboard_repository.py`; keep SQL/source access there and dashboard filtering/aggregation in `pbn_dashboard_service.py`. Dataset and database versions of Insight Hub share the service behavior.
 
 ## Bahan Pendukung MPK
 

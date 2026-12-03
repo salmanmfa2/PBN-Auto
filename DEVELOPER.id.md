@@ -44,7 +44,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
   - `app/services/cleaning_recommendation_service.py` — membandingkan sheet yang diunggah dengan workbook verifikasi dan memberikan rekomendasi tanpa mengubah dataset.
   - `templates/verification/` — workbook format sumber yang digunakan untuk rekomendasi metode pembersihan.
   - `app/api/insights.py` — endpoint dashboard PBN; permintaan filter menghitung ulang agregat dari seluruh dataset.
-  - `app/api/insights_beta.py` — endpoint Insight Hub Beta berbasis database untuk `pbncleaner.fetch_pbnopen`.
+  - `app/api/insights_beta.py` — endpoint Insight Hub berbasis database untuk `pbncleaner.fetch_pbnopen`; rute kanonik frontend berada di `/insights/pbn/database` dan alias lama `/insights-beta` dipertahankan.
   - `app/api/plt_plh.py` — API monitoring Plt./Plh., termasuk pencarian pegawai PBN Open khusus Admin.
   - `app/api/pelantikan_agenda.py` — API agenda milik pengguna, unggah/pencocokan roster, pilihan peserta, dan pembuatan ZIP.
   - `app/api/performance_kinerja.py` — dashboard/data/ekspor kinerja publik, endpoint edit manual Nilai Koreksi dan log/undo khusus Admin, serta endpoint unggah dataset/pemeriksaan dan sinkronisasi koreksi EPRIDE khusus Super Admin.
@@ -56,7 +56,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
   - `app/services/dataset_service.py` — logika DataFrame utama. Mengarahkan proses ke cleaner programatis atau membaca file aturan teks lama.
   - `app/repositories/pbn_dashboard_repository.py` — memisahkan pembacaan dari tabel sumber pegawai bersama.
   - `app/services/pbn_dashboard_service.py` — memvalidasi kolom dashboard, menerapkan filter, serta menghitung jumlah pegawai dan distribusi grafik melalui repository.
-  - Insight Hub Beta menggunakan ulang perhitungan dan skema respons dashboard yang sama; data dibaca dari `pbncleaner.fetch_pbnopen` melalui engine SQLAlchemy yang dikonfigurasi.
+  - Insight Hub menggunakan ulang perhitungan dan skema respons dashboard yang sama; data dibaca dari `pbncleaner.fetch_pbnopen` melalui engine SQLAlchemy dan menyediakan tab Overview, Proyeksi Pensiun, serta Standardisasi Unit.
   - `app/services/kinerja/` — alur kerja kinerja yang dipisah ke perhitungan bersama, unggahan, koreksi, dashboard/cache, data pegawai, query, dan ekspor. Pertahankan `__init__.py` tetap ringan; pemanggil API/auth mengimpor modul yang dibutuhkan secara langsung.
   - `app/models/performance_kinerja.py` dan `app/schemas/performance_kinerja.py` — model data kinerja tersimpan dan tipe API.
   - `app/services/pbnopen_import_service.py` menangani penggantian sumber yang diizinkan, pemeliharaan tabel referensi dengan ID stabil, dan sinkronisasi pegawai berdasarkan NIP; perubahan dipratinjau dan diterapkan secara transaksional.
@@ -184,7 +184,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 - Kolom keluaran yang diperlukan adalah `Sex`, `Usia (th.)`, `TMT Jabatan`, `Eselon`, `Pendidikan Terakhir (Short)`, `Rumpun Pdd Terakhir`, `Region Homebase`, `Unit Eselon II`, dan `Agama`. Pencocokan header mengabaikan kapitalisasi dan tanda baca.
 - Cleaner mempertahankan nilai `TMT Jabatan` apa adanya. Dashboard mem-parsing nilai (termasuk teks tanggal dengan apostrof di depan) untuk menghitung masa jabatan tanpa mengubah data hasil pembersihan. Masa jabatan dihitung dalam tahun kalender penuh hingga tanggal saat ini. Baris dengan usia/TMT kosong tetap disertakan pada tampilan rentang penuh dan dikecualikan jika rentang terkait dipersempit.
 - Popup menampilkan `index`, `Nama`, `Eselon`, `Jabatan`, `Pendidikan Terakhir (Th.)`, `Jurusan`, dan `Universitas/Sekolah Tinggi`; `Pendidikan Terakhir (Short)` digunakan jika header pendidikan yang diminta tidak tersedia.
-- Pembacaan database dipisahkan ke `app/repositories/pbn_dashboard_repository.py`; akses SQL/sumber data tetap di repository, sedangkan filter/agregasi dashboard berada di `pbn_dashboard_service.py`. Insight Hub dan Insight Hub Beta berbagi perilaku layanan tersebut.
+- Pembacaan database dipisahkan ke `app/repositories/pbn_dashboard_repository.py`; akses SQL/sumber data tetap di repository, sedangkan filter/agregasi dashboard berada di `pbn_dashboard_service.py`. Versi dataset dan database Insight Hub berbagi perilaku layanan tersebut.
 
 ## Bahan Pendukung MPK
 

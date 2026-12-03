@@ -44,7 +44,7 @@ This update documents web changes added after Web 1.3.0. It does not describe a 
 
 ## Backend and database notes
 
-- PBN dashboard database reads are separated into a repository, while filtering and aggregation remain in the service layer. Insight Hub and Insight Hub Beta continue to share dashboard behavior.
+- PBN dashboard database reads are separated into a repository, while filtering and aggregation remain in the service layer. The cleaned-dataset and database versions of Insight Hub continue to share dashboard behavior.
 - Startup schema migration changes performance records from NIP-only identity to `(dataset_id, nip)` and makes the period unique. It preserves the existing dataset in its recorded quarter; it does not intentionally discard prior data.
 - The updated `backend/sql/006_create_performance_kinerja.sql` describes fresh installations. Existing installations are migrated by `init_history_db()` at startup. The legacy-schema migration was verified with SQLite fixtures, not against the live MySQL/MariaDB database. Back up and test on a database copy before deploying schema changes; the development launcher uses the configured database as well.
 

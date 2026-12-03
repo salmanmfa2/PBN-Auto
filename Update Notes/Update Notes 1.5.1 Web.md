@@ -21,7 +21,7 @@
 
 ## Insight Hub
 
-- Insight Hub Beta now supports employee-name keyword search by `fetch_pbnopen.Nama Gelar` above the filter panel.
+- Insight Hub now supports employee-name keyword search by `fetch_pbnopen.Nama Gelar` above the filter panel.
 - The employee table supports choosing visible/exported columns, while retaining the default preview columns.
 - Replaced the Pendidikan Dominan card with the live Employee Nearing Retirement count. Employees in Eselon IDs 2 and 11 use age 60; all other employees use age 58. The count includes employees retiring within the next 3 calendar months.
 

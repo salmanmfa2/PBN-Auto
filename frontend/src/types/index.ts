@@ -354,7 +354,7 @@ export interface PdfSummaryResponse {
 export const FEEDBACK_MENU_OPTIONS = [
   'Overall',
   'PBN Analytics',
-  'Insight Hub Beta',
+  'Insight Hub',
   'Analisis Kinerja DJPb',
   'Analisis Mutasi/Promosi',
   'Penyusunan Kandidat',
@@ -829,11 +829,27 @@ export interface PbnDashboardCount {
   percentage: number;
 }
 
+export interface PbnRetirementBreakdownItem {
+  label: string;
+  count: number;
+}
+
+export interface PbnRetirementHorizon {
+  months: number;
+  label: string;
+  total: number;
+  by_eselon: PbnRetirementBreakdownItem[];
+  top_units: PbnRetirementBreakdownItem[];
+}
+
 export interface PbnDashboardResponse {
   dataset_id: string;
   sheet_name: string;
   total_employees: number;
   retirement_count: number;
+  retirement_forecast?: PbnRetirementHorizon[];
+  rotation_count?: number;
+  tenure_distribution?: PbnDashboardCount[];
   sex_distribution: PbnDashboardCount[];
   age_group_distribution: PbnDashboardCount[];
   region_distribution: PbnDashboardCount[];
@@ -885,13 +901,102 @@ export interface PbnDashboardRetirementPerson {
   nama_gelar: string | null;
   unit_eselon_ii: string | null;
   jabatan: string | null;
+  eselon: string | null;
   age: string;
+  tanggal_pensiun: string;
 }
 
 export interface PbnDashboardRetirementPeopleResponse {
   dataset_id: string;
   sheet_name: string;
   people: PbnDashboardRetirementPerson[];
+}
+
+export interface PbnDashboardRotationPerson {
+  nip: string | null;
+  nama_gelar: string | null;
+  unit_eselon_ii: string | null;
+  jabatan: string | null;
+  eselon: string | null;
+  tmt_jabatan: string | null;
+  masa_jabatan: string;
+}
+
+export interface PbnDashboardRotationPeopleResponse {
+  dataset_id: string;
+  sheet_name: string;
+  threshold_years: number;
+  people: PbnDashboardRotationPerson[];
+}
+
+export interface UnitStandardItem {
+  id: number;
+  unit_name: string;
+  kode_unit: string | null;
+  nomenklatur: string | null;
+  unit_type: string | null;
+  kelas: string | null;
+  provinsi: string | null;
+  region: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  total_standard: number | null;
+  staff_standard: number | null;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface UnitStandardListResponse {
+  units: UnitStandardItem[];
+  total_units: number;
+  configured_units: number;
+}
+
+export interface UnitStandardImportResponse {
+  updated_count: number;
+  created_count: number;
+  skipped_rows: number;
+  units: UnitStandardItem[];
+}
+
+export interface PbnAbkUnitItem {
+  id: number;
+  unit_name: string;
+  kode_unit: string | null;
+  unit_type: string | null;
+  kelas: string | null;
+  provinsi: string | null;
+  region: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  total_bezetting: number;
+  total_standard: number | null;
+  total_fulfillment_pct: number | null;
+  staff_bezetting: number;
+  staff_standard: number | null;
+  staff_fulfillment_pct: number | null;
+  retiring_1y_total: number;
+  retiring_1y_staff: number;
+}
+
+export interface PbnAbkMapSummary {
+  total_units: number;
+  mapped_units: number;
+  configured_total_units: number;
+  configured_staff_units: number;
+  overall_total_bezetting: number;
+  overall_total_standard: number;
+  overall_total_fulfillment_pct: number | null;
+  overall_staff_bezetting: number;
+  overall_staff_standard: number;
+  overall_staff_fulfillment_pct: number | null;
+}
+
+export interface PbnAbkMapResponse {
+  dataset_id: string;
+  sheet_name: string;
+  summary: PbnAbkMapSummary;
+  units: PbnAbkUnitItem[];
 }
 
 export interface RemoveDuplicatesResponse {
