@@ -14,6 +14,8 @@ interface CacheEntry<T> {
 export interface AbkMapUiPrefs {
   mode: 'total' | 'staff';
   horizon: 'current' | 'post_1y';
+  scheme?: 'ideal_range' | 'exact';
+  sortMode?: 'template' | 'pct_asc' | 'pct_desc';
   kelasFilter: string;
   viewportKey: string;
 }

@@ -534,6 +534,57 @@ class PbnDownloadServiceTests(unittest.TestCase):
         self.assertEqual(headers, ["Nama Gelar", "Ref Lokasi · Tipe Unit", "Ref Lokasi · Provinsi", "Ref Key · eselon_id"])
         self.assertEqual(rows, [("Alice", "Kanwil", "Jawa Barat", 3)])
 
+    def test_export_xlsx_strips_illegal_excel_characters_and_formulas(self) -> None:
+        from app.schemas.pbn_dashboard import PbnDownloadRequest
+        from app.services import pbn_download_service
+
+        source = pd.DataFrame({
+            "Nama Gelar": ["Alice\x0b\x07", "\x0b=SUM(1,2)", b"Raw\x0cBytes"],
+            "Sex": ["F", "M", "M"],
+            "Usia (th.)": [30, 40, float("inf")],
+            "TMT Jabatan": [date(2020, 1, 1), date(2022, 1, 1), None],
+            "Eselon": ["III", "IV", "Pelaksana"],
+            "Pendidikan Terakhir (Short)": ["S1", "S2", "S1"],
+            "Rumpun Pdd Terakhir": ["Teknik", "Sosial", "Ekonomi"],
+            "Region Homebase": ["Jawa", "Sumatera", "Jawa"],
+            "Unit Eselon II": ["Kanwil Jawa Barat", "Kanwil Sumatera Utara", "Setditjen"],
+            "Agama": ["Islam", "Kristen", "Islam"],
+        })
+        request = PbnDownloadRequest(
+            columns=["src:Nama Gelar", "src:Usia (th.)"],
+            format="xlsx",
+            ignore_filters=True,
+        )
+        with patch("app.repositories.pbn_dashboard_repository.load_pbnopen_source", return_value=source):
+            xlsx_bytes, _, _ = pbn_download_service.export_pbnopen_dataset(request, db=None)  # type: ignore[arg-type]
+
+        wb = load_workbook(BytesIO(xlsx_bytes))
+        ws = wb["Insight Hub Data"]
+        rows = list(ws.iter_rows(min_row=2, values_only=True))
+        self.assertEqual(
+            rows,
+            [
+                ("Alice", 30),
+                ("'=SUM(1,2)", 40),
+                ("RawBytes", None),
+            ],
+        )
+
+    def test_download_endpoint_wraps_unexpected_errors_in_http_exception(self) -> None:
+        from fastapi import HTTPException
+        from app.api.insights_beta import download_pbnopen_dataset_endpoint
+        from app.schemas.pbn_dashboard import PbnDownloadRequest
+
+        request = PbnDownloadRequest(columns=["src:NIP"], format="xlsx")
+        with (
+            patch("app.api.insights_beta.export_pbnopen_dataset", side_effect=Exception("unexpected boom")),
+            self.assertLogs("app.api.insights_beta", level="ERROR"),
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                download_pbnopen_dataset_endpoint(request, db=None)  # type: ignore[arg-type]
+        self.assertEqual(ctx.exception.status_code, 500)
+        self.assertEqual(ctx.exception.detail, "Failed to generate dataset export file.")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1394,12 +1394,31 @@ export async function getPbnOpenDownloadColumns(
 export async function downloadPbnOpenDataset(
   payload: PbnDownloadRequest
 ): Promise<Blob> {
-  const { data } = await api.post<Blob>(
-    '/insights/pbn/database/download',
-    payload,
-    { responseType: 'blob' }
-  );
-  return data;
+  try {
+    const { data } = await api.post<Blob>(
+      '/insights/pbn/database/download',
+      payload,
+      { responseType: 'blob' }
+    );
+    return data;
+  } catch (error: unknown) {
+    if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+      let detail: string | null = null;
+      try {
+        const raw = await error.response.data.text();
+        const parsed = JSON.parse(raw) as { detail?: unknown };
+        if (typeof parsed.detail === 'string' && parsed.detail.trim()) {
+          detail = parsed.detail.trim();
+        }
+      } catch {
+        // Ignore blob/JSON parse errors and fall back to Axios error
+      }
+      if (detail) {
+        throw new Error(detail);
+      }
+    }
+    throw error;
+  }
 }
 
 export async function listUnitStandards(): Promise<UnitStandardListResponse> {

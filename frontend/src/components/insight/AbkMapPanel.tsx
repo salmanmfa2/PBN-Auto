@@ -16,9 +16,17 @@ import {
   writeInsightCache,
 } from '../../services/insightCache';
 import type { PbnAbkMapResponse, PbnAbkUnitItem, PbnDashboardFilters } from '../../types';
-
-type StandardMode = 'total' | 'staff';
-type HorizonMode = 'current' | 'post_1y';
+import {
+  classifyStatus,
+  computeMetric,
+  getSchemeLabels,
+  STATUS_COLORS,
+  type HorizonMode,
+  type StandardMode,
+  type StatusFilter,
+  type ThresholdScheme,
+  type UnitSortMode,
+} from './abkMapHelpers';
 
 interface ProvinceProperties {
   KODE_PROV?: string;
@@ -46,30 +54,6 @@ const REGION_PRESETS: RegionPreset[] = [
 const SVG_WIDTH = 920;
 const SVG_HEIGHT = 380;
 
-function getStatusColor(pct: number | null): string {
-  if (pct === null) return '#64748b';
-  if (pct < 75) return '#f43f5e';
-  if (pct <= 125) return '#f59e0b';
-  return '#10b981';
-}
-
-function getStatusLabel(pct: number | null): string {
-  if (pct === null) return 'Belum Diatur';
-  if (pct < 75) return 'Kurang (<75%)';
-  if (pct <= 125) return 'Ideal (75–125%)';
-  return 'Berlebih (>125%)';
-}
-
-function computeMetric(unit: PbnAbkUnitItem, mode: StandardMode, horizon: HorizonMode) {
-  const baseBez = mode === 'total' ? unit.total_bezetting : unit.staff_bezetting;
-  const retiring = mode === 'total' ? unit.retiring_1y_total : unit.retiring_1y_staff;
-  const bezetting = horizon === 'current' ? baseBez : Math.max(0, baseBez - retiring);
-  const standard = mode === 'total' ? unit.total_standard : unit.staff_standard;
-  const pct = standard && standard > 0 ? Math.round((bezetting * 1000) / standard) / 10 : null;
-  const gap = standard !== null ? bezetting - standard : null;
-  return { bezetting, standard, pct, gap, retiring };
-}
-
 interface AbkMapPanelProps {
   filters: PbnDashboardFilters;
   canManageStandards?: boolean;
@@ -88,6 +72,9 @@ export function AbkMapPanel({
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<StandardMode>(initialPrefs.mode ?? 'total');
   const [horizon, setHorizon] = useState<HorizonMode>(initialPrefs.horizon ?? 'current');
+  const [scheme, setScheme] = useState<ThresholdScheme>(initialPrefs.scheme ?? 'ideal_range');
+  const [sortMode, setSortMode] = useState<UnitSortMode>(initialPrefs.sortMode ?? 'pct_asc');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [viewportKey, setViewportKey] = useState(initialPrefs.viewportKey ?? 'all');
   const [kelasFilter, setKelasFilter] = useState(initialPrefs.kelasFilter ?? 'all');
   const [showInactive, setShowInactive] = useState(false);
@@ -102,8 +89,8 @@ export function AbkMapPanel({
   const zoomBehaviorRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 
   useEffect(() => {
-    writeAbkMapUiPrefs({ mode, horizon, kelasFilter, viewportKey });
-  }, [mode, horizon, kelasFilter, viewportKey]);
+    writeAbkMapUiPrefs({ mode, horizon, scheme, sortMode, kelasFilter, viewportKey });
+  }, [mode, horizon, scheme, sortMode, kelasFilter, viewportKey]);
 
   useEffect(() => {
     let active = true;
@@ -250,10 +237,12 @@ export function AbkMapPanel({
     return Array.from(values).sort((a, b) => a.localeCompare(b));
   }, [data]);
 
-  const filteredUnits = useMemo(() => {
+  const schemeLabels = useMemo(() => getSchemeLabels(scheme), [scheme]);
+
+  const baseFilteredUnits = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
-    const list = data.units.filter((u) => {
+    return data.units.filter((u) => {
       if (!showInactive && u.is_active === false) return false;
       if (kelasFilter !== 'all') {
         const tipe = (u.kelas || u.unit_type || '').trim();
@@ -263,15 +252,33 @@ export function AbkMapPanel({
       return [u.unit_name, u.kode_unit, u.provinsi, u.region]
         .some((v) => v?.toLowerCase().includes(q));
     });
-    return [...list].sort((a, b) => {
+  }, [data, showInactive, kelasFilter, search]);
+
+  const activeBaseUnits = useMemo(
+    () => baseFilteredUnits.filter((unit) => unit.is_active !== false),
+    [baseFilteredUnits],
+  );
+
+  const filteredUnits = useMemo(() => {
+    const statusFiltered = statusFilter === 'all'
+      ? baseFilteredUnits
+      : baseFilteredUnits.filter((unit) => {
+        if (unit.is_active === false) return false;
+        const m = computeMetric(unit, mode, horizon);
+        return classifyStatus(m.bezetting, m.standard, m.pct, scheme) === statusFilter;
+      });
+    if (sortMode === 'template') {
+      return [...statusFiltered].sort((a, b) => a.id - b.id);
+    }
+    return [...statusFiltered].sort((a, b) => {
       const ma = computeMetric(a, mode, horizon);
       const mb = computeMetric(b, mode, horizon);
-      if (ma.pct === null && mb.pct === null) return a.unit_name.localeCompare(b.unit_name);
+      if (ma.pct === null && mb.pct === null) return a.id - b.id;
       if (ma.pct === null) return 1;
       if (mb.pct === null) return -1;
-      return ma.pct - mb.pct;
+      return sortMode === 'pct_asc' ? ma.pct - mb.pct : mb.pct - ma.pct;
     });
-  }, [data, showInactive, kelasFilter, search, mode, horizon]);
+  }, [baseFilteredUnits, statusFilter, sortMode, mode, horizon, scheme]);
 
   // Project unit coordinates and spiderfy co-located units (e.g. Kanwil + KPPN in same compound)
   const projectedMarkers = useMemo(() => {
@@ -316,15 +323,10 @@ export function AbkMapPanel({
     [projectedMarkers],
   );
 
-  const activeFilteredUnits = useMemo(
-    () => filteredUnits.filter((unit) => unit.is_active !== false),
-    [filteredUnits],
-  );
-
   // Province fulfillment lookup for subtle choropleth shading
   const provinceStatusMap = useMemo(() => {
     const byProv = new Map<string, { bez: number; std: number }>();
-    for (const unit of activeFilteredUnits) {
+    for (const unit of activeBaseUnits) {
       if (!unit.provinsi) continue;
       const key = unit.provinsi.trim().toLowerCase();
       const m = computeMetric(unit, mode, horizon);
@@ -334,24 +336,24 @@ export function AbkMapPanel({
       cur.std += m.standard;
       byProv.set(key, cur);
     }
-    const pctMap = new Map<string, number>();
+    const statusMap = new Map<string, string>();
     for (const [k, v] of byProv.entries()) {
-      if (v.std > 0) pctMap.set(k, Math.round((v.bez * 1000) / v.std) / 10);
+      if (v.std > 0) {
+        const pct = Math.round((v.bez * 1000) / v.std) / 10;
+        statusMap.set(k, STATUS_COLORS[classifyStatus(v.bez, v.std, pct, scheme)]);
+      }
     }
-    return pctMap;
-  }, [activeFilteredUnits, mode, horizon]);
+    return statusMap;
+  }, [activeBaseUnits, mode, horizon, scheme]);
 
   const statusCounts = useMemo(() => {
     const counts = { under: 0, ideal: 0, over: 0, unset: 0 };
-    for (const unit of activeFilteredUnits) {
-      const { pct } = computeMetric(unit, mode, horizon);
-      if (pct === null) counts.unset += 1;
-      else if (pct < 75) counts.under += 1;
-      else if (pct <= 125) counts.ideal += 1;
-      else counts.over += 1;
+    for (const unit of activeBaseUnits) {
+      const m = computeMetric(unit, mode, horizon);
+      counts[classifyStatus(m.bezetting, m.standard, m.pct, scheme)] += 1;
     }
     return counts;
-  }, [activeFilteredUnits, mode, horizon]);
+  }, [activeBaseUnits, mode, horizon, scheme]);
 
   const selectedUnit = useMemo(
     () => data?.units.find((u) => u.id === selectedUnitId) ?? null,
@@ -474,12 +476,43 @@ export function AbkMapPanel({
               Proyeksi -1 Th Pensiun
             </button>
           </div>
+
+          <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950/60 p-0.5" role="group" aria-label="Skema standar ABK">
+            <button
+              type="button"
+              aria-pressed={scheme === 'ideal_range'}
+              onClick={() => setScheme('ideal_range')}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                scheme === 'ideal_range' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Ideal (75–125%)
+            </button>
+            <button
+              type="button"
+              aria-pressed={scheme === 'exact'}
+              onClick={() => setScheme('exact')}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                scheme === 'exact' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Tepat Standar (100%)
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Summary Strip */}
+      {/* Summary Strip (Interactive Status Filters) */}
       <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/50 px-3.5 py-2.5">
+        <button
+          type="button"
+          onClick={() => setStatusFilter('all')}
+          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+            statusFilter === 'all'
+              ? 'border-sky-500/50 bg-sky-500/10'
+              : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
+          }`}
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Pemenuhan Nasional</p>
           <p className="mt-1 font-mono text-lg font-bold text-sky-300">
             {overallMetrics.pct !== null ? `${overallMetrics.pct}%` : '—'}
@@ -487,27 +520,63 @@ export function AbkMapPanel({
           <p className="text-[11px] text-slate-400">
             {overallMetrics.bez.toLocaleString()} / {overallMetrics.std.toLocaleString()}
           </p>
-        </div>
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-300">Kurang (&lt;75%)</p>
+        </button>
+        <button
+          type="button"
+          aria-pressed={statusFilter === 'under'}
+          onClick={() => setStatusFilter((cur) => (cur === 'under' ? 'all' : 'under'))}
+          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+            statusFilter === 'under'
+              ? 'border-rose-400 bg-rose-500/20 ring-1 ring-rose-400/50'
+              : 'border-rose-500/30 bg-rose-500/10 hover:border-rose-400/60'
+          }`}
+        >
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-300">{schemeLabels.under}</p>
           <p className="mt-1 font-mono text-lg font-bold text-rose-200">{statusCounts.under}</p>
           <p className="text-[11px] text-rose-300/80">Unit prioritas pemenuhan</p>
-        </div>
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Ideal (75–125%)</p>
+        </button>
+        <button
+          type="button"
+          aria-pressed={statusFilter === 'ideal'}
+          onClick={() => setStatusFilter((cur) => (cur === 'ideal' ? 'all' : 'ideal'))}
+          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+            statusFilter === 'ideal'
+              ? 'border-amber-400 bg-amber-500/20 ring-1 ring-amber-400/50'
+              : 'border-amber-500/30 bg-amber-500/10 hover:border-amber-400/60'
+          }`}
+        >
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">{schemeLabels.ideal}</p>
           <p className="mt-1 font-mono text-lg font-bold text-amber-200">{statusCounts.ideal}</p>
           <p className="text-[11px] text-amber-300/80">Sesuai standar ABK</p>
-        </div>
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">Berlebih (&gt;125%)</p>
+        </button>
+        <button
+          type="button"
+          aria-pressed={statusFilter === 'over'}
+          onClick={() => setStatusFilter((cur) => (cur === 'over' ? 'all' : 'over'))}
+          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+            statusFilter === 'over'
+              ? 'border-emerald-400 bg-emerald-500/20 ring-1 ring-emerald-400/50'
+              : 'border-emerald-500/30 bg-emerald-500/10 hover:border-emerald-400/60'
+          }`}
+        >
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">{schemeLabels.over}</p>
           <p className="mt-1 font-mono text-lg font-bold text-emerald-200">{statusCounts.over}</p>
           <p className="text-[11px] text-emerald-300/80">Potensi redistribusi</p>
-        </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/50 px-3.5 py-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Belum Diatur</p>
+        </button>
+        <button
+          type="button"
+          aria-pressed={statusFilter === 'unset'}
+          onClick={() => setStatusFilter((cur) => (cur === 'unset' ? 'all' : 'unset'))}
+          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+            statusFilter === 'unset'
+              ? 'border-slate-500 bg-slate-800/80 ring-1 ring-slate-400/50'
+              : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
+          }`}
+        >
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{schemeLabels.unset}</p>
           <p className="mt-1 font-mono text-lg font-bold text-slate-300">{statusCounts.unset}</p>
           <p className="text-[11px] text-slate-400">Kelola standar pada tab ini</p>
-        </div>
+        </button>
       </div>
 
       {error && (
@@ -623,17 +692,15 @@ export function AbkMapPanel({
                 {/* 38 Province Vector Geometry */}
                 {provinces?.features.map((feat, idx) => {
                   const provName = feat.properties?.PROVINSI ?? '';
-                  const provPct = provinceStatusMap.get(provName.trim().toLowerCase()) ?? null;
+                  const provFill = provinceStatusMap.get(provName.trim().toLowerCase()) ?? null;
                   const isHovered = hoveredProvince === provName;
-                  const fillColor = provPct !== null
-                    ? getStatusColor(provPct)
-                    : 'var(--ih-map-land)';
+                  const fillColor = provFill ?? 'var(--ih-map-land)';
                   return (
                     <path
                       key={feat.properties?.KODE_PROV ?? idx}
                       d={pathGenerator(feat) ?? undefined}
                       fill={fillColor}
-                      fillOpacity={provPct !== null ? (isHovered ? 0.35 : 0.22) : (isHovered ? 0.95 : 0.88)}
+                      fillOpacity={provFill !== null ? (isHovered ? 0.35 : 0.22) : (isHovered ? 0.95 : 0.88)}
                       stroke={isHovered ? 'var(--ih-map-hover-stroke)' : 'var(--ih-map-border)'}
                       strokeWidth={(isHovered ? 1.2 : 0.65) / transform.k}
                       onMouseEnter={() => setHoveredProvince(provName || null)}
@@ -664,7 +731,8 @@ export function AbkMapPanel({
                 {projectedMarkers.map(({ unit, x, y }) => {
                   const isUnitActive = unit.is_active !== false;
                   const metric = computeMetric(unit, mode, horizon);
-                  const fill = isUnitActive ? getStatusColor(metric.pct) : '#475569';
+                  const statusKey = classifyStatus(metric.bezetting, metric.standard, metric.pct, scheme);
+                  const fill = isUnitActive ? STATUS_COLORS[statusKey] : '#475569';
                   const isSelected = unit.id === selectedUnitId;
                   const isHovered = unit.id === hoveredUnitId;
                   const isKanwil = unit.unit_type === 'Kantor Wilayah';
@@ -777,70 +845,146 @@ export function AbkMapPanel({
           )}
         </div>
 
-        {/* Unit Fulfillment List */}
+        {/* Unit Fulfillment Table */}
         <div className="flex max-h-[450px] flex-col rounded-xl border border-slate-800 bg-slate-950/50">
           <div className="space-y-2 border-b border-slate-800 p-3">
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari unit, kode, provinsi…"
-              className="input w-full py-1.5 text-xs"
-            />
-            <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-slate-300">
-              <span>Tampilkan unit nonaktif ({inactiveCount})</span>
+            <div className="flex flex-wrap items-center gap-2">
               <input
-                type="checkbox"
-                checked={showInactive}
-                onChange={(e) => setShowInactive(e.target.checked)}
-                className="accent-sky-400"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari unit, kode, provinsi…"
+                className="input min-w-0 flex-1 py-1.5 text-xs"
               />
-            </label>
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto divide-y divide-slate-800/60">
-            {filteredUnits.map((unit) => {
-              const isUnitActive = unit.is_active !== false;
-              const m = computeMetric(unit, mode, horizon);
-              const color = isUnitActive ? getStatusColor(m.pct) : '#64748b';
-              const isSelected = unit.id === selectedUnitId;
-              return (
+              <select
+                aria-label="Filter status unit"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                className="input w-auto py-1.5 pl-2 pr-6 text-xs"
+              >
+                <option value="all">Semua Status</option>
+                <option value="under">{schemeLabels.under}</option>
+                <option value="ideal">{schemeLabels.ideal}</option>
+                <option value="over">{schemeLabels.over}</option>
+                <option value="unset">{schemeLabels.unset}</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/70 p-0.5" role="group" aria-label="Urutan daftar unit">
                 <button
-                  key={unit.id}
                   type="button"
-                  onClick={() => setSelectedUnitId(unit.id)}
-                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition hover:bg-slate-800/50 ${
-                    isSelected ? 'bg-sky-500/15' : ''
-                  } ${!isUnitActive ? 'opacity-65' : ''}`}
+                  aria-pressed={sortMode === 'template'}
+                  onClick={() => setSortMode('template')}
+                  className={`rounded-md px-2 py-0.5 font-semibold transition ${
+                    sortMode === 'template' ? 'bg-sky-500 text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
                 >
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-100" title={unit.unit_name}>
-                      {unit.unit_name}
-                      {!isUnitActive && (
-                        <span className="ml-1.5 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
-                          Nonaktif
-                        </span>
-                      )}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-400">
-                      {unit.kode_unit ?? '—'} · {unit.provinsi ?? '—'} · {isUnitActive ? getStatusLabel(m.pct) : 'Nonaktif'}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right font-mono">
-                    <p className="font-bold" style={{ color }}>
-                      {m.pct !== null ? `${m.pct}%` : '—'}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      {m.bezetting} / {m.standard ?? '—'}
-                    </p>
-                  </div>
+                  Urutan Template
                 </button>
-              );
-            })}
-            {filteredUnits.length === 0 && (
-              <p className="px-4 py-8 text-center text-xs text-slate-500">
-                Tidak ada unit kerja yang cocok.
-              </p>
-            )}
+                <button
+                  type="button"
+                  aria-pressed={sortMode !== 'template'}
+                  onClick={() => setSortMode((cur) => (cur === 'pct_asc' ? 'pct_desc' : 'pct_asc'))}
+                  className={`rounded-md px-2 py-0.5 font-semibold transition ${
+                    sortMode !== 'template' ? 'bg-sky-500 text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  % {sortMode === 'pct_desc' ? '↓' : '↑'}
+                </button>
+              </div>
+              <label className="flex cursor-pointer items-center gap-1.5 text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={showInactive}
+                  onChange={(e) => setShowInactive(e.target.checked)}
+                  className="accent-sky-400"
+                />
+                <span>Nonaktif ({inactiveCount})</span>
+              </label>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/95 text-[10px] uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th className="px-3 py-2 font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setSortMode('template')}
+                      className="inline-flex items-center gap-1 hover:text-slate-200"
+                      title="Urutkan sesuai urutan template"
+                    >
+                      <span>Unit Kerja</span>
+                      {sortMode === 'template' && <span className="text-sky-400">↑</span>}
+                    </button>
+                  </th>
+                  <th className="px-2 py-2 text-right font-semibold">Bez/ABK</th>
+                  <th className="px-3 py-2 text-right font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setSortMode((cur) => (cur === 'pct_asc' ? 'pct_desc' : 'pct_asc'))}
+                      className="inline-flex items-center gap-1 hover:text-slate-200"
+                      title="Urutkan berdasarkan persentase"
+                    >
+                      <span>%</span>
+                      {sortMode !== 'template' && (
+                        <span className="text-sky-400">{sortMode === 'pct_desc' ? '↓' : '↑'}</span>
+                      )}
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {filteredUnits.map((unit) => {
+                  const isUnitActive = unit.is_active !== false;
+                  const m = computeMetric(unit, mode, horizon);
+                  const statusKey = classifyStatus(m.bezetting, m.standard, m.pct, scheme);
+                  const color = isUnitActive ? STATUS_COLORS[statusKey] : '#64748b';
+                  const isSelected = unit.id === selectedUnitId;
+                  return (
+                    <tr
+                      key={unit.id}
+                      className={`transition hover:bg-slate-800/50 ${
+                        isSelected ? 'bg-sky-500/15' : ''
+                      } ${!isUnitActive ? 'opacity-65' : ''}`}
+                    >
+                      <td className="max-w-[190px] px-3 py-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUnitId(unit.id)}
+                          className="w-full text-left"
+                        >
+                          <p className="truncate font-semibold text-slate-100" title={unit.unit_name}>
+                            {unit.unit_name}
+                            {!isUnitActive && (
+                              <span className="ml-1.5 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+                                Nonaktif
+                              </span>
+                            )}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-400">
+                            {unit.kode_unit ?? '—'} · {unit.provinsi ?? '—'} · {isUnitActive ? schemeLabels[statusKey] : 'Nonaktif'}
+                          </p>
+                        </button>
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2 text-right font-mono text-[11px] text-slate-300">
+                        {m.bezetting} / {m.standard ?? '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold" style={{ color }}>
+                        {m.pct !== null ? `${m.pct}%` : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredUnits.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="px-4 py-8 text-center text-xs text-slate-500">
+                      Tidak ada unit kerja yang cocok.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

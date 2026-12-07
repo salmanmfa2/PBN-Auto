@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
@@ -25,6 +27,8 @@ from app.services.pbn_download_service import (
     get_download_columns,
 )
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     tags=["insights"],
@@ -138,6 +142,12 @@ def download_pbnopen_dataset_endpoint(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Failed to generate Insight Hub dataset export.")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to generate dataset export file.",
+        ) from exc
     return Response(
         content=content,
         media_type=media_type,

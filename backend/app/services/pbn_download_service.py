@@ -1,9 +1,11 @@
 from datetime import datetime
 from io import BytesIO
+import math
 from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 import pandas as pd
 from sqlalchemy import text
@@ -57,12 +59,25 @@ _REF_KEY_BY_KEY = {
 
 
 def _excel_safe_value(value: Any) -> Any:
-    if pd.isna(value):
+    if value is None:
+        return None
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        value = bytes(value).decode("utf-8", errors="replace")
+    else:
+        try:
+            if bool(pd.isna(value)):
+                return None
+        except (TypeError, ValueError):
+            pass
+    if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, datetime) and value.tzinfo is not None:
         return value.replace(tzinfo=None)
-    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
-        return f"'{value}"
+    if isinstance(value, str):
+        cleaned = ILLEGAL_CHARACTERS_RE.sub("", value)
+        if cleaned.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return f"'{cleaned}"
+        return cleaned
     return value
 
 
@@ -259,20 +274,23 @@ def export_pbnopen_dataset(
         return csv_bytes, "text/csv; charset=utf-8", "insight-hub-dataset.csv"
 
     workbook = Workbook(write_only=True)
-    worksheet = workbook.create_sheet(title="Insight Hub Data")
-    header_cells = []
-    bold_font = Font(bold=True)
-    for col_name in export_df.columns:
-        cell = WriteOnlyCell(worksheet, value=_excel_safe_value(str(col_name)))
-        cell.font = bold_font
-        header_cells.append(cell)
-    worksheet.append(header_cells)
-
-    for row_tuple in export_df.itertuples(index=False, name=None):
-        worksheet.append([_excel_safe_value(value) for value in row_tuple])
-
     output = BytesIO()
-    workbook.save(output)
+    try:
+        worksheet = workbook.create_sheet(title="Insight Hub Data")
+        header_cells = []
+        bold_font = Font(bold=True)
+        for col_name in export_df.columns:
+            cell = WriteOnlyCell(worksheet, value=_excel_safe_value(str(col_name)))
+            cell.font = bold_font
+            header_cells.append(cell)
+        worksheet.append(header_cells)
+
+        for row_tuple in export_df.itertuples(index=False, name=None):
+            worksheet.append([_excel_safe_value(value) for value in row_tuple])
+
+        workbook.save(output)
+    finally:
+        workbook.close()
     return (
         output.getvalue(),
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
