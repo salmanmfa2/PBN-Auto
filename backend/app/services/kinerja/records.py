@@ -27,7 +27,7 @@ from .common import (
     normalize_nip,
 )
 from .dashboard import _get_dashboard_cache, _make_group
-from .record_data import _performance_record_data
+from .record_data import _performance_record_data, ensure_record_metadata
 
 def get_insight(db: Session) -> dict[str, Any]:
     insight = db.get(PerformanceKinerjaInsight, 1)
@@ -137,6 +137,7 @@ def get_records(
         }
 
     cache = _get_dashboard_cache(db, dataset)
+    ensure_record_metadata(cache)
     normalized_filters, _ = _validate_record_query(filters, sort_by, sort_order)
     result_records, total = _query_performance_records(
         db,
@@ -171,6 +172,7 @@ def get_record_filter_options(
     if dataset is None:
         return {}
     cache = _get_dashboard_cache(db, dataset)
+    ensure_record_metadata(cache)
     return cache.record_filter_options
 
 

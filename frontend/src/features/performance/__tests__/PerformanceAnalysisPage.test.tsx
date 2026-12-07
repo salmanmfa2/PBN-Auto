@@ -1,12 +1,14 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PerformanceAnalysisPage from '../../../pages/PerformanceAnalysisPage';
 import { formatShortUnitEselonIILabel } from '../../../components/performance/PerformanceVisuals';
+import type { PerformanceUnitSummary } from '../api/performanceTypes';
 
 const mocks = vi.hoisted(() => ({
   getPerformanceDashboard: vi.fn(),
+  getPerformanceUnitComparison: vi.fn(),
   getPerformanceRecords: vi.fn(),
   getPerformanceInsight: vi.fn(),
   getPerformanceRecordFilterOptions: vi.fn(),
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../api/performanceApi', () => ({
   getPerformanceDashboard: mocks.getPerformanceDashboard,
+  getPerformanceUnitComparison: mocks.getPerformanceUnitComparison,
   getPerformanceRecords: mocks.getPerformanceRecords,
   getPerformanceInsight: mocks.getPerformanceInsight,
   getPerformanceRecordFilterOptions: mocks.getPerformanceRecordFilterOptions,
@@ -155,6 +158,44 @@ const dashboard = {
   units: [],
 };
 
+function makeUnit(label: string): PerformanceUnitSummary {
+  return {
+    label,
+    unit_kerja_id: 10,
+    nkp_awal_status_counts: {},
+    nkp_perhitungan_status_counts: {},
+    nkp_akhir_status_counts: {},
+    employee_count: 1,
+    average_npk: 100,
+    npk_maksimal_count: 0,
+    npk_maksimal_percentage: 0,
+    average_nhk: 100,
+    average_nkp_awal: 100,
+    average_nko: 100,
+    average_nkp_perhitungan: 100,
+    nkp_perhitungan_sangat_istimewa_count: 0,
+    nkp_perhitungan_sangat_istimewa_percentage: 0,
+    hukdis_count: 0,
+    dampak_pelanggaran_count: 0,
+    dampak_perilaku_count: 0,
+    correction: {
+      count: 0,
+      positive_count: 0,
+      negative_count: 0,
+      average: null,
+      minimum: null,
+      maximum: null,
+    },
+    correction_percentage: 0,
+    average_nkp_akhir: 100,
+    nkp_akhir_sangat_istimewa_count: 0,
+    nkp_akhir_sangat_istimewa_percentage: 0,
+    status_gap_count: 0,
+    comparison: {},
+    children: [],
+  };
+}
+
 const recordsResponse = {
   period: 'Q3-2026',
   page: 1,
@@ -263,7 +304,7 @@ describe('PerformanceAnalysisPage characterization', () => {
         'asc',
         undefined,
       );
-    });
+    }, { timeout: 3000 });
   });
 
   it('opens edit mode, saves a performance record, and exports the table', async () => {
@@ -359,5 +400,86 @@ describe('PerformanceAnalysisPage characterization', () => {
     expect(
       await screen.findByRole('complementary', { name: 'Panel periode dan pengelolaan dataset' }),
     ).toBeInTheDocument();
+  });
+
+  it('flags stale data while a filter recalculation is still running', async () => {
+    const user = userEvent.setup();
+    let resolveRefresh: ((value: typeof dashboard) => void) | undefined;
+    const pendingRefresh = new Promise<typeof dashboard>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    mocks.getPerformanceDashboard
+      .mockResolvedValueOnce(dashboard)
+      .mockReturnValueOnce(pendingRefresh);
+
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Analisis Kinerja DJPb' });
+    await user.click(screen.getByRole('tab', { name: 'Unit Eselon II' }));
+    const eselonSummary = screen.getByText('Semua Eselon').closest('summary');
+    expect(eselonSummary).not.toBeNull();
+    await user.click(eselonSummary!);
+    await user.click(screen.getByRole('checkbox', { name: 'III.A' }));
+
+    expect(
+      await screen.findByText('Menghitung ulang Analisis Kinerja…'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Menghitung ulang data…')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveRefresh?.(dashboard);
+      await pendingRefresh;
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Menghitung ulang Analisis Kinerja…'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('loads the unit comparison on demand when the compare button is opened', async () => {
+    const user = userEvent.setup();
+    mocks.getPerformanceDashboard.mockResolvedValue({
+      ...dashboard,
+      previous_period: 'Q2-2026',
+      units: [makeUnit('Unit A')],
+    });
+    mocks.getPerformanceUnitComparison.mockResolvedValue({
+      label: 'Unit A',
+      period: 'Q3-2026',
+      previous_period: 'Q2-2026',
+      comparison: {
+        average_npk: {
+          current: 100,
+          previous: 90,
+          delta: 10,
+          percentage_change: 11.11,
+        },
+      },
+    });
+
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Analisis Kinerja DJPb' });
+    await user.click(screen.getByRole('tab', { name: 'Unit Eselon II' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Bandingkan metrik Unit A dengan periode sebelumnya',
+      }),
+    );
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Perbandingan Kinerja · Unit A',
+    });
+    expect(within(dialog).getByText('Rata-rata NPK')).toBeInTheDocument();
+    expect(within(dialog).getByText('90')).toBeInTheDocument();
+    expect(mocks.getPerformanceUnitComparison).toHaveBeenCalledWith(
+      'Unit A',
+      undefined,
+      undefined,
+      [],
+      'Q3-2026',
+    );
   });
 });

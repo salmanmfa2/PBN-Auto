@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 
@@ -90,6 +91,9 @@ app.add_middleware(
         "X-Leftover-Page-Count",
     ],
 )
+# The performance dashboard is a large JSON payload (thousands of unit nodes).
+# Compressing responses above 1 KB cuts intranet transfer time substantially.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.on_event("startup")

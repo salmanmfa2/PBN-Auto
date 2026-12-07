@@ -1,4 +1,4 @@
-﻿import {
+import {
   Fragment,
   useCallback,
   useEffect,
@@ -34,8 +34,11 @@ import type {
 } from './api/performanceTypes';
 import { Spinner } from '../../components/Spinner';
 import { Histogram, StatusDistribution, UnitSangatIstimewaBarChart } from '../../components/performance/PerformanceVisuals';
-import { OverviewComparisonDetail, UnitComparisonDialog, UnitComparisonButton, UnitMetricCells } from '../../components/performance/PerformanceComparisons';
+import { OverviewComparisonDetail, UnitComparisonButton, UnitMetricCells } from '../../components/performance/PerformanceComparisons';
+import { UnitComparisonDialog } from '../../components/performance/UnitComparisonDialog';
+import { PerformanceRefreshBar, PerformanceStaleOverlay } from '../../components/performance/PerformanceDataStatus';
 import { PerformanceRecordEditor } from '../../components/performance/PerformanceRecordEditor';
+import { areRecordQueriesEqual } from './utils/recordQueryState';
 
 const PERFORMANCE_GUIDE_PDF_URL = new URL(
   '../../assets/Panduan_Modul_Analisis_Kinerja_DJPb_v2.pdf',
@@ -52,6 +55,8 @@ import {
 
 const RECORD_PAGE_SIZE = 50;
 const RECORD_ACTION_COLUMN_WIDTH = 84;
+const FILTER_REFRESH_DEBOUNCE_MS = 300;
+const RECORD_SEARCH_DEBOUNCE_MS = 350;
 const PERFORMANCE_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'units', label: 'Unit Eselon II' },
@@ -782,6 +787,7 @@ export default function PerformanceAnalysisPage() {
   const [viewStateOwnerKey, setViewStateOwnerKey] = useState(userCacheKey);
   const [analysis, setAnalysis] = useState<PerformanceDashboardResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDashboardRefreshing, setIsDashboardRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
     'overview' | 'units' | 'employees' | 'mining-skep-nkp'
@@ -862,6 +868,9 @@ export default function PerformanceAnalysisPage() {
     () => savedViewState?.recordPage ?? 1,
   );
   const [recordSearch, setRecordSearch] = useState(
+    () => savedViewState?.recordSearch ?? '',
+  );
+  const [recordSearchDraft, setRecordSearchDraft] = useState(
     () => savedViewState?.recordSearch ?? '',
   );
   const [recordFilterDrafts, setRecordFilterDrafts] = useState<
@@ -951,7 +960,9 @@ export default function PerformanceAnalysisPage() {
   const correctionLogRequestId = useRef(0);
   const [comparisonTarget, setComparisonTarget] = useState<{
     label: string;
-    comparison: Record<string, PerformanceMetricComparison>;
+    comparison: Record<string, PerformanceMetricComparison> | null;
+    loading: boolean;
+    error: string | null;
   } | null>(null);
   const [unitExportBusy, setUnitExportBusy] = useState(false);
   const [unitExportError, setUnitExportError] = useState<string | null>(null);
@@ -982,6 +993,15 @@ export default function PerformanceAnalysisPage() {
       || (isLoadingRecords && recordData?.period !== selectedPeriod)
     ),
   );
+  const isRecordQueryPending = !areRecordQueriesEqual(
+    recordSearchDraft,
+    recordFilterDrafts,
+    recordSearch,
+    recordFilters,
+  );
+  const isRecordsBusy = isLoadingRecords || isRecordQueryPending;
+  const isDataRefreshing = isDashboardRefreshing
+    || (activeTab === 'employees' && isRecordsBusy);
   const sortedUnits = useMemo(
     () => sortUnitHierarchy(analysis?.units ?? [], unitSort),
     [analysis?.units, unitSort],
@@ -1321,6 +1341,9 @@ export default function PerformanceAnalysisPage() {
   const fullFileInput = useRef<HTMLInputElement>(null);
   const analysisRequestId = useRef(0);
   const recordFilterTimer = useRef<number | null>(null);
+  const recordSearchTimer = useRef<number | null>(null);
+  const comparisonRequestId = useRef(0);
+  const hasLoadedDashboardRef = useRef(false);
   const recordRequestId = useRef(0);
   const preloadedDashboardPeriodsRef = useRef(new Set<string>());
   const dashboardPreloadGenerationRef = useRef(0);
@@ -1416,6 +1439,7 @@ export default function PerformanceAnalysisPage() {
   const refreshAnalysis = useCallback(async (requestedPeriod?: string | null) => {
     const requestId = ++analysisRequestId.current;
     setIsLoading(true);
+    setIsDashboardRefreshing(true);
     setError(null);
     let loadFailure: string | null = null;
     const queryPeriod =
@@ -1464,15 +1488,17 @@ export default function PerformanceAnalysisPage() {
         setQuarter(result.dataset.period.slice(0, 2));
         setYear(result.dataset.period.slice(3));
       }
-      try {
-        await writePerformanceCache(userCacheKey, dashboardCacheKey, result);
-      } catch (cacheError) {
-        if (requestId === analysisRequestId.current) {
-          setPerformanceCacheWarning(
-            `Could not save the dashboard in the browser cache: ${errorMessage(cacheError)}`,
-          );
-        }
-      }
+      // Do not block the UI on the IndexedDB write: the dashboard payload is
+      // large and awaiting it kept the stale-data spinner up unnecessarily.
+      void writePerformanceCache(userCacheKey, dashboardCacheKey, result).catch(
+        (cacheError: unknown) => {
+          if (requestId === analysisRequestId.current) {
+            setPerformanceCacheWarning(
+              `Could not save the dashboard in the browser cache: ${errorMessage(cacheError)}`,
+            );
+          }
+        },
+      );
     } catch (loadError) {
       if (requestId === analysisRequestId.current) {
         loadFailure = errorMessage(loadError);
@@ -1481,6 +1507,7 @@ export default function PerformanceAnalysisPage() {
     } finally {
       if (requestId === analysisRequestId.current) {
         setIsLoading(false);
+        setIsDashboardRefreshing(false);
         completeModuleLoadTask('dashboard', loadFailure);
       }
     }
@@ -1496,11 +1523,23 @@ export default function PerformanceAnalysisPage() {
   ]);
 
   useEffect(() => {
-    void refreshAnalysis();
+    // Collapse rapid filter toggles into a single request. The first load is
+    // immediate; subsequent filter changes are debounced and flagged as stale
+    // until the recalculated dashboard arrives.
+    if (!hasLoadedDashboardRef.current) {
+      hasLoadedDashboardRef.current = true;
+      void refreshAnalysis();
+      return undefined;
+    }
+    setIsDashboardRefreshing(true);
+    const timer = window.setTimeout(() => {
+      void refreshAnalysis();
+    }, FILTER_REFRESH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
   }, [refreshAnalysis]);
 
   useEffect(() => {
-    if (isLoading || !analysis?.available_periods.length) return;
+    if (isLoading || isDashboardRefreshing || !analysis?.available_periods.length) return;
     const activePeriod =
       selectedPeriod ?? analysis.dataset?.period ?? null;
     if (!activePeriod) return;
@@ -1556,6 +1595,7 @@ export default function PerformanceAnalysisPage() {
     };
   }, [
     analysis,
+    isDashboardRefreshing,
     isLoading,
     selectedEselon,
     selectedEselonIII,
@@ -1576,6 +1616,7 @@ export default function PerformanceAnalysisPage() {
     setIsRecordsLiteView(restored?.isRecordsLiteView ?? false);
     setRecordPage(restored?.recordPage ?? 1);
     setRecordSearch(restored?.recordSearch ?? '');
+    setRecordSearchDraft(restored?.recordSearch ?? '');
     setRecordFilterDrafts(restored?.recordFilterDrafts ?? {});
     setRecordFilters(restored?.recordFilters ?? {});
     setRecordSort({
@@ -2063,7 +2104,11 @@ export default function PerformanceAnalysisPage() {
     if (recordFilterTimer.current !== null) {
       window.clearTimeout(recordFilterTimer.current);
     }
+    if (recordSearchTimer.current !== null) {
+      window.clearTimeout(recordSearchTimer.current);
+    }
     recordRequestId.current += 1;
+    comparisonRequestId.current += 1;
   }, []);
 
   useEffect(() => {
@@ -2087,7 +2132,10 @@ export default function PerformanceAnalysisPage() {
   useEffect(() => {
     if (!comparisonTarget) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setComparisonTarget(null);
+      if (event.key === 'Escape') {
+        comparisonRequestId.current += 1;
+        setComparisonTarget(null);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -2409,10 +2457,56 @@ export default function PerformanceAnalysisPage() {
       window.clearTimeout(recordFilterTimer.current);
       recordFilterTimer.current = null;
     }
+    if (recordSearchTimer.current !== null) {
+      window.clearTimeout(recordSearchTimer.current);
+      recordSearchTimer.current = null;
+    }
     setRecordSearch('');
+    setRecordSearchDraft('');
     setRecordFilterDrafts({});
     setRecordFilters({});
     setRecordPage(1);
+  };
+
+  const openUnitComparison = async (target: {
+    label: string;
+    unitEselonII: string;
+    unitEselonIII?: string;
+    unitEselonIV?: string;
+  }) => {
+    const targetPeriod = analysisPeriod;
+    if (!targetPeriod || !analysis?.previous_period) return;
+    const requestId = ++comparisonRequestId.current;
+    setComparisonTarget({
+      label: target.label,
+      comparison: null,
+      loading: true,
+      error: null,
+    });
+    try {
+      const result = await apiClient.getPerformanceUnitComparison(
+        target.unitEselonII,
+        target.unitEselonIII,
+        target.unitEselonIV,
+        selectedUnitEselon,
+        targetPeriod,
+      );
+      if (requestId !== comparisonRequestId.current) return;
+      setComparisonTarget({
+        label: result.label || target.label,
+        comparison: result.comparison,
+        loading: false,
+        error: null,
+      });
+    } catch (loadError) {
+      if (requestId !== comparisonRequestId.current) return;
+      setComparisonTarget({
+        label: target.label,
+        comparison: null,
+        loading: false,
+        error: errorMessage(loadError),
+      });
+    }
   };
 
   const sortRecordsBy = (key: keyof PerformanceRecord) => {
@@ -2692,6 +2786,22 @@ export default function PerformanceAnalysisPage() {
               </div>
             )}
           </section>
+        )}
+
+        {/* Data Refresh Status Bar */}
+        {isDataRefreshing && !isModuleLoadInProgress && (
+          <PerformanceRefreshBar
+            title={
+              activeTab === 'employees'
+                ? 'Memperbarui daftar pegawai…'
+                : 'Menghitung ulang Analisis Kinerja…'
+            }
+            detail={
+              activeTab === 'employees'
+                ? 'Tabel di bawah masih menampilkan hasil filter sebelumnya sampai data baru diterima.'
+                : 'Angka, grafik, dan tabel di bawah masih berasal dari filter atau periode sebelumnya.'
+            }
+          />
         )}
 
         {/* Data Management Modal */}
@@ -3328,9 +3438,12 @@ export default function PerformanceAnalysisPage() {
             id="performance-panel-overview"
             role="tabpanel"
             aria-labelledby="performance-tab-overview"
-            className="perf-panel rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6"
-            aria-busy={isLoading}
+            className="perf-panel relative rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6"
+            aria-busy={isLoading || isDashboardRefreshing}
           >
+            {isDashboardRefreshing && analysis && (
+              <PerformanceStaleOverlay label="Menghitung ulang data…" />
+            )}
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-5">
               <div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -3691,9 +3804,12 @@ export default function PerformanceAnalysisPage() {
             id="performance-panel-units"
             role="tabpanel"
             aria-labelledby="performance-tab-units"
-            className="perf-panel rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6"
-            aria-busy={isLoading}
+            className="perf-panel relative rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6"
+            aria-busy={isLoading || isDashboardRefreshing}
           >
+            {isDashboardRefreshing && analysis && (
+              <PerformanceStaleOverlay label="Menghitung ulang data…" />
+            )}
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold">Analisis berdasarkan Unit Eselon II</h2>
@@ -3771,6 +3887,8 @@ export default function PerformanceAnalysisPage() {
                       setComparisonTarget({
                         label: 'Seluruh Dataset',
                         comparison: analysis.overview_comparison,
+                        loading: false,
+                        error: null,
                       });
                     }}
                     disabled={
@@ -3916,9 +4034,9 @@ export default function PerformanceAnalysisPage() {
                               <UnitComparisonButton
                                 unit={unit.label}
                                 disabled={!analysis.previous_period}
-                                onClick={() => setComparisonTarget({
+                                onClick={() => void openUnitComparison({
                                   label: unit.label,
-                                  comparison: unit.comparison,
+                                  unitEselonII: unit.label,
                                 })}
                               />
                             </td>
@@ -3947,9 +4065,10 @@ export default function PerformanceAnalysisPage() {
                                     <UnitComparisonButton
                                       unit={child.label}
                                       disabled={!analysis.previous_period}
-                                      onClick={() => setComparisonTarget({
+                                      onClick={() => void openUnitComparison({
                                         label: `${unit.label} · ${child.label}`,
-                                        comparison: child.comparison,
+                                        unitEselonII: unit.label,
+                                        unitEselonIII: child.label,
                                       })}
                                     />
                                   </td>
@@ -3971,9 +4090,11 @@ export default function PerformanceAnalysisPage() {
                                       <UnitComparisonButton
                                         unit={grandchild.label}
                                         disabled={!analysis.previous_period}
-                                        onClick={() => setComparisonTarget({
+                                        onClick={() => void openUnitComparison({
                                           label: `${unit.label} · ${child.label} · ${grandchild.label}`,
-                                          comparison: grandchild.comparison,
+                                          unitEselonII: unit.label,
+                                          unitEselonIII: child.label,
+                                          unitEselonIV: grandchild.label,
                                         })}
                                       />
                                     </td>
@@ -3998,9 +4119,12 @@ export default function PerformanceAnalysisPage() {
             id="performance-panel-employees"
             role="tabpanel"
             aria-labelledby="performance-tab-employees"
-            className="perf-panel rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6"
-            aria-busy={isLoadingRecords}
+            className="perf-panel relative rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6"
+            aria-busy={isRecordsBusy}
           >
+            {recordData && isRecordsBusy && (
+              <PerformanceStaleOverlay label="Memperbarui daftar pegawai…" />
+            )}
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold">Data Hasil Ekstraksi Pegawai</h2>
@@ -4013,10 +4137,18 @@ export default function PerformanceAnalysisPage() {
                   Cari Nama atau NIP
                   <input
                     type="search"
-                    value={recordSearch}
+                    value={recordSearchDraft}
                     onChange={(event) => {
-                      setRecordSearch(event.target.value);
+                      const value = event.target.value;
+                      setRecordSearchDraft(value);
                       setRecordPage(1);
+                      if (recordSearchTimer.current !== null) {
+                        window.clearTimeout(recordSearchTimer.current);
+                      }
+                      recordSearchTimer.current = window.setTimeout(() => {
+                        recordSearchTimer.current = null;
+                        setRecordSearch(value);
+                      }, RECORD_SEARCH_DEBOUNCE_MS);
                     }}
                     maxLength={100}
                     className="input mt-1.5 normal-case"
@@ -5087,7 +5219,12 @@ export default function PerformanceAnalysisPage() {
           comparison={comparisonTarget.comparison}
           currentPeriod={analysis.dataset.period}
           previousPeriod={analysis.previous_period}
-          onClose={() => setComparisonTarget(null)}
+          loading={comparisonTarget.loading}
+          error={comparisonTarget.error}
+          onClose={() => {
+            comparisonRequestId.current += 1;
+            setComparisonTarget(null);
+          }}
         />
       )}
       {recordEditorState && recordData?.period && (

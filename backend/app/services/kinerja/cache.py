@@ -10,6 +10,12 @@ CACHE_TTL_SECONDS = 300
 
 MAX_CACHED_FILTERS = 64
 
+MAX_CACHED_DERIVED = MAX_CACHED_FILTERS
+
+# Filtered unit trees are much larger than the overview/comparison payloads, so
+# keep far fewer of them in memory.
+MAX_CACHED_UNIT_TREES = 12
+
 MAX_CACHED_DATASETS = 12
 
 DashboardFilterKey = tuple[
@@ -18,6 +24,21 @@ DashboardFilterKey = tuple[
     tuple[str, ...],
     tuple[str, ...],
 ]
+
+
+def remember_derived(
+    mapping: dict[Any, Any],
+    key: Any,
+    value: Any,
+    limit: int = MAX_CACHED_FILTERS,
+) -> Any:
+    """Store a derived dashboard result, evicting the oldest entry past ``limit``."""
+
+    mapping[key] = value
+    while len(mapping) > limit:
+        mapping.pop(next(iter(mapping)))
+    return value
+
 
 @dataclass
 class _PerformanceDashboardCache:
@@ -35,10 +56,29 @@ class _PerformanceDashboardCache:
     record_numeric_ranges: dict[str, tuple[float | None, float | None]] = field(
         default_factory=dict
     )
+    record_metadata_built: bool = False
     filtered_overviews: OrderedDict[
         DashboardFilterKey,
         dict[str, Any],
     ] = field(default_factory=OrderedDict)
+    filter_options: dict[DashboardFilterKey, dict[str, list[str]]] = field(
+        default_factory=dict
+    )
+    overview_comparisons: dict[
+        tuple[DashboardFilterKey, tuple[Any, ...] | None],
+        dict[str, Any],
+    ] = field(default_factory=dict)
+    overview_sangat_istimewa: dict[
+        tuple[DashboardFilterKey, tuple[Any, ...] | None],
+        list[dict[str, Any]],
+    ] = field(default_factory=dict)
+    units_by_eselon: dict[tuple[str, ...], list[dict[str, Any]]] = field(
+        default_factory=dict
+    )
+    units_with_comparisons: dict[
+        tuple[tuple[str, ...], tuple[Any, ...] | None],
+        list[dict[str, Any]],
+    ] = field(default_factory=dict)
     analyses: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 _dashboard_cache: OrderedDict[

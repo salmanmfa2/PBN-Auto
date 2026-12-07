@@ -3,6 +3,9 @@ const DATABASE_VERSION = 1;
 const CACHE_STORE = 'entries';
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES_PER_USER = 60;
+// Dashboard payloads are an order of magnitude larger than record pages, so
+// keep only a handful of filter combinations to avoid multi-hundred-MB stores.
+const MAX_DASHBOARD_CACHE_ENTRIES = 8;
 
 interface CacheEntry {
   key: string;
@@ -124,6 +127,10 @@ export async function writePerformanceCache(
       }
     }
     for (const excessEntry of entries.slice(MAX_CACHE_ENTRIES_PER_USER)) {
+      store.delete(excessEntry.key);
+    }
+    const dashboardEntries = entries.filter((entry) => entry.key.startsWith('dashboard:'));
+    for (const excessEntry of dashboardEntries.slice(MAX_DASHBOARD_CACHE_ENTRIES)) {
       store.delete(excessEntry.key);
     }
   };

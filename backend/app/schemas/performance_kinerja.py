@@ -202,6 +202,13 @@ class PerformanceDashboardResponse(BaseModel):
     units: list[PerformanceUnitSummary]
 
 
+class PerformanceUnitComparisonRead(BaseModel):
+    label: str
+    period: str | None
+    previous_period: str | None
+    comparison: dict[str, PerformanceMetricComparison]
+
+
 class PerformanceInsightRead(BaseModel):
     content: str
     updated_at: datetime | None

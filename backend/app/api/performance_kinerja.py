@@ -32,6 +32,7 @@ from app.schemas.performance_kinerja import (
     PerformanceCorrectionEditLogPage,
     PerformanceCorrectionBatchResult,
     PerformanceUploadValidation,
+    PerformanceUnitComparisonRead,
 )
 from app.services.kinerja import (
     common as kinerja_common,
@@ -135,6 +136,30 @@ def get_performance_dashboard(
         raise _validation_error(exc) from exc
     except (RuntimeError, SQLAlchemyError) as exc:
         raise _database_error("Could not load employee performance dashboard.") from exc
+
+
+@router.get("/units/comparison", response_model=PerformanceUnitComparisonRead)
+def get_performance_unit_comparison(
+    unit_eselon_ii: str | None = Query(default=None, max_length=255),
+    unit_eselon_iii: str | None = Query(default=None, max_length=255),
+    unit_eselon_iv: str | None = Query(default=None, max_length=255),
+    eselon: list[str] = Query(default=[]),
+    period: str | None = Query(default=None, max_length=7),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_dashboard.get_unit_comparison(
+            db,
+            period,
+            unit_eselon_ii=unit_eselon_ii,
+            unit_eselon_iii=unit_eselon_iii,
+            unit_eselon_iv=unit_eselon_iv,
+            eselon=eselon,
+        )
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not load the unit performance comparison.") from exc
 
 
 @router.get("/insight", response_model=PerformanceInsightRead)

@@ -635,7 +635,13 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             )
 
         with patch.object(kinerja_uploads, "_lookup_employee_records", return_value=EMPLOYEE) as lookup:
-            dashboard = kinerja_dashboard.get_dashboard(self.session, None, [], "Q3-2026")
+            dashboard = kinerja_dashboard.get_dashboard(
+                self.session,
+                None,
+                [],
+                "Q3-2026",
+                include_unit_comparisons=True,
+            )
             unit = dashboard["units"][0]
             comparison = unit["comparison"]
 
@@ -668,7 +674,13 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                 comparison["nkp_akhir_status_counts.Rendah"]["percentage_change"],
                 -100,
             )
-            kinerja_dashboard.get_dashboard(self.session, None, [], "Q3-2026")
+            kinerja_dashboard.get_dashboard(
+                self.session,
+                None,
+                [],
+                "Q3-2026",
+                include_unit_comparisons=True,
+            )
             self.assertEqual(lookup.call_count, 0)
 
             kinerja_uploads.replace_full_upload(
@@ -679,7 +691,13 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                 uploaded_by_name="Admin",
             )
 
-            updated = kinerja_dashboard.get_dashboard(self.session, None, [], "Q3-2026")
+            updated = kinerja_dashboard.get_dashboard(
+                self.session,
+                None,
+                [],
+                "Q3-2026",
+                include_unit_comparisons=True,
+            )
             self.assertEqual(updated["available_periods"][0]["period"], "Q2-2026")
             self.assertEqual(updated["available_periods"][1]["period"], "Q3-2026")
             self.assertEqual(updated["units"][0]["comparison"]["average_npk"]["previous"], 90)
@@ -698,7 +716,12 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                     uploaded_by_name="Admin",
                 )
 
-            dashboard = kinerja_dashboard.get_dashboard(self.session, None, [])
+            dashboard = kinerja_dashboard.get_dashboard(
+                self.session,
+                None,
+                [],
+                include_unit_comparisons=True,
+            )
 
         self.assertEqual(dashboard["dataset"]["period"], "Q3-2026")
         self.assertIsNone(dashboard["previous_period"])
@@ -2263,6 +2286,7 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                 ["III"],
                 "Q3-2026",
                 unit_eselon="IV",
+                include_unit_comparisons=True,
             )
             workbook = load_workbook(
                 BytesIO(

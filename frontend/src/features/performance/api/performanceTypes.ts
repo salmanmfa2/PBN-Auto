@@ -1,4 +1,4 @@
-﻿export type PerformanceGroupBy = 'overall' | 'unit_eselon_ii' | 'eselon_level' | 'unit_and_eselon';
+export type PerformanceGroupBy = 'overall' | 'unit_eselon_ii' | 'eselon_level' | 'unit_and_eselon';
 
 export interface PerformanceDatasetStatus {
   period: string;
@@ -253,6 +253,13 @@ export interface PerformanceDashboardResponse {
   overview_comparison: Record<string, PerformanceMetricComparison>;
   overview_unit_sangat_istimewa?: PerformanceOverviewUnitSangatIstimewa[];
   units: PerformanceUnitSummary[];
+}
+
+export interface PerformanceUnitComparisonResponse {
+  label: string;
+  period: string | null;
+  previous_period: string | null;
+  comparison: Record<string, PerformanceMetricComparison>;
 }
 
 export interface PerformanceInsight {

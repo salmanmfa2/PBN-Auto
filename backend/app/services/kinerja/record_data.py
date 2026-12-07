@@ -3,7 +3,7 @@
 from dataclasses import field
 from typing import Any
 from app.models.performance_kinerja import PerformanceKinerjaRecord
-from .cache import _PerformanceDashboardCache
+from .cache import _PerformanceDashboardCache, _dashboard_cache_lock
 from .common import (
     RECORD_EXPORT_COLUMNS,
     RECORD_FILTER_OPTION_FIELDS,
@@ -12,6 +12,26 @@ from .common import (
     _format_score_decimal,
     get_status,
 )
+
+def ensure_record_metadata(
+    cache: _PerformanceDashboardCache,
+) -> _PerformanceDashboardCache:
+    """Compute the employee-table option/range metadata on first use.
+
+    Building it eagerly for the dashboard (and for the previous period, which
+    the employee table may never open) cost ~300 ms per dataset on cold start.
+    """
+
+    if cache.record_metadata_built:
+        return cache
+    options = _record_filter_options(cache)
+    numeric_ranges = _record_numeric_ranges(cache)
+    with _dashboard_cache_lock:
+        cache.record_filter_options = options
+        cache.record_numeric_ranges = numeric_ranges
+        cache.record_metadata_built = True
+    return cache
+
 
 def _record_filter_options(
     cache: _PerformanceDashboardCache,

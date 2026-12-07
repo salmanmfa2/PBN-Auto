@@ -1,6 +1,6 @@
-﻿import axios from 'axios';
+import axios from 'axios';
 import { api } from '../../../services/api/client';
-import type { PerformanceAnalysisResponse, PerformanceDashboardResponse, PerformanceGroupBy, PerformanceInsight, PerformanceRecord, PerformanceRecordsResponse, PerformanceRecordFilterOptions, PerformanceRecordMutationRequest, PerformanceRecordMutationResponse, PerformanceReferenceEmployee, PerformanceFormulaRestoreResult, PerformanceRecordAuditEntry, WildcardCompareResponse, PerformanceEmployeeSource, PerformanceEmployeeSourceOption, PerformanceCorrectionSyncPreview, PerformanceCorrectionSyncResult, PerformanceCorrectionSourceYear, PerformanceCorrectionEditRequest, PerformanceCorrectionEditResult, PerformanceCorrectionEditLogPage, PerformanceCorrectionBatchResult, PerformanceUploadValidation } from './performanceTypes';
+import type { PerformanceAnalysisResponse, PerformanceDashboardResponse, PerformanceGroupBy, PerformanceInsight, PerformanceRecord, PerformanceRecordsResponse, PerformanceRecordFilterOptions, PerformanceRecordMutationRequest, PerformanceRecordMutationResponse, PerformanceReferenceEmployee, PerformanceFormulaRestoreResult, PerformanceRecordAuditEntry, WildcardCompareResponse, PerformanceEmployeeSource, PerformanceEmployeeSourceOption, PerformanceCorrectionSyncPreview, PerformanceCorrectionSyncResult, PerformanceCorrectionSourceYear, PerformanceCorrectionEditRequest, PerformanceCorrectionEditResult, PerformanceCorrectionEditLogPage, PerformanceCorrectionBatchResult, PerformanceUploadValidation, PerformanceUnitComparisonResponse } from './performanceTypes';
 
 function getPerformanceRequestError(error: unknown): Error {
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
@@ -68,8 +68,34 @@ export async function getPerformanceDashboard(
   }
 }
 
-export async function deletePerformanceDatasetPeriod(period: string): Promise<void> {
+export async function getPerformanceUnitComparison(
+  unitEselonII: string | undefined,
+  unitEselonIII: string | undefined,
+  unitEselonIV: string | undefined,
+  eselons: string[],
+  period?: string,
+): Promise<PerformanceUnitComparisonResponse> {
   try {
+    const { data } = await api.get<PerformanceUnitComparisonResponse>(
+      '/performance/units/comparison',
+      {
+        params: {
+          unit_eselon_ii: unitEselonII,
+          unit_eselon_iii: unitEselonIII,
+          unit_eselon_iv: unitEselonIV,
+          eselon: eselons,
+          period,
+        },
+        paramsSerializer: { indexes: null },
+      },
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function deletePerformanceDatasetPeriod(period: string): Promise<void> {  try {
     await api.delete(`/performance/datasets/${encodeURIComponent(period)}`);
   } catch (error) {
     throw getPerformanceRequestError(error);
