@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.history_db import Base
@@ -21,6 +21,7 @@ class UnitStandard(Base):
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     total_standard: Mapped[int | None] = mapped_column(Integer, nullable=True)
     staff_standard: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),

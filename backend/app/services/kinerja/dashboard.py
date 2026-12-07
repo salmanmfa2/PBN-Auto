@@ -79,9 +79,14 @@ def _make_correction_stats(records: list[PerformanceKinerjaRecord]) -> dict[str,
     }
 
 def _make_group(label: str, records: list[PerformanceKinerjaRecord]) -> dict[str, Any]:
+    npk_maksimal_count = sum(
+        1 for record in records if record.npk == Decimal("120")
+    )
     return {
         "label": label,
         "employee_count": len(records),
+        "npk_maksimal_count": npk_maksimal_count,
+        "npk_maksimal_percentage": _percentage(npk_maksimal_count, len(records)),
         "hukdis_count": sum(
             1 for record in records
             if record.nilai_hukuman_disiplin is not None and record.nilai_hukuman_disiplin != ZERO
@@ -342,9 +347,10 @@ def _unit_order_key(
 
 def _units_for_eselon(
     cache: _PerformanceDashboardCache,
-    eselon: str | None,
+    eselon: str | list[str] | tuple[str, ...] | None,
 ) -> list[dict[str, Any]]:
-    if eselon is None:
+    selected_eselons = set(_dashboard_filter_values(eselon))
+    if not selected_eselons:
         return cache.units
 
     grouped_units: dict[str, list[PerformanceKinerjaRecord]] = defaultdict(list)
@@ -356,7 +362,7 @@ def _units_for_eselon(
         dict[str, dict[str, list[PerformanceKinerjaRecord]]],
     ] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     for record, unit, record_eselon, unit_iii, unit_iv in cache.resolved_records:
-        if record_eselon != eselon:
+        if record_eselon not in selected_eselons:
             continue
         grouped_units[unit].append(record)
         grouped_unit_iii[unit][unit_iii].append(record)
@@ -580,7 +586,9 @@ def _cached_filtered_overview(
             cache.filtered_overviews.popitem(last=False)
         return overview
 
-def _dashboard_filter_values(values: str | list[str] | None) -> tuple[str, ...]:
+def _dashboard_filter_values(
+    values: str | list[str] | tuple[str, ...] | None,
+) -> tuple[str, ...]:
     candidates = [values] if isinstance(values, str) else values or []
     return tuple(
         sorted(
@@ -589,6 +597,68 @@ def _dashboard_filter_values(values: str | list[str] | None) -> tuple[str, ...]:
         )
     )
 
+
+def _overview_unit_sangat_istimewa(
+    filtered_records: list[PerformanceKinerjaRecord],
+    previous_records: list[PerformanceKinerjaRecord] | None = None,
+) -> list[dict[str, Any]]:
+    grouped: dict[str, list[PerformanceKinerjaRecord]] = defaultdict(list)
+    for record in filtered_records:
+        unit = (record.unit_eselon_ii or "").strip() or UNIDENTIFIED
+        grouped[unit].append(record)
+
+    previous_grouped: dict[str, list[PerformanceKinerjaRecord]] = defaultdict(list)
+    if previous_records is not None:
+        for record in previous_records:
+            unit = (record.unit_eselon_ii or "").strip() or UNIDENTIFIED
+            previous_grouped[unit].append(record)
+
+    items: list[dict[str, Any]] = []
+    for unit, unit_records in grouped.items():
+        employee_count = len(unit_records)
+        sangat_istimewa_count = sum(
+            1 for record in unit_records if _status(record.nkp_akhir) == "Sangat Istimewa"
+        )
+        nkp_perhitungan_count = sum(
+            1 for record in unit_records
+            if record.status_nkp_perhitungan == "Sangat Istimewa"
+        )
+        item: dict[str, Any] = {
+            "label": unit,
+            "employee_count": employee_count,
+            "sangat_istimewa_count": sangat_istimewa_count,
+            "sangat_istimewa_percentage": _percentage(sangat_istimewa_count, employee_count),
+            "nkp_perhitungan_sangat_istimewa_count": nkp_perhitungan_count,
+            "nkp_perhitungan_sangat_istimewa_percentage": _percentage(
+                nkp_perhitungan_count,
+                employee_count,
+            ),
+            "previous_employee_count": None,
+            "previous_sangat_istimewa_count": None,
+            "previous_sangat_istimewa_percentage": None,
+        }
+        if previous_records is not None:
+            prev_unit_records = previous_grouped.get(unit, [])
+            prev_total = len(prev_unit_records)
+            prev_count = sum(
+                1 for record in prev_unit_records if _status(record.nkp_akhir) == "Sangat Istimewa"
+            )
+            item["previous_employee_count"] = prev_total
+            item["previous_sangat_istimewa_count"] = prev_count
+            item["previous_sangat_istimewa_percentage"] = _percentage(prev_count, prev_total)
+        items.append(item)
+
+    items.sort(
+        key=lambda item: (
+            -item["sangat_istimewa_percentage"],
+            -item["sangat_istimewa_count"],
+            -item["employee_count"],
+            item["label"].casefold(),
+        )
+    )
+    return items
+
+
 def get_dashboard(
     db: Session,
     unit_eselon_ii: str | list[str] | None,
@@ -596,7 +666,7 @@ def get_dashboard(
     period: str | None = None,
     unit_eselon_iii: str | list[str] | None = None,
     unit_eselon_iv: str | list[str] | None = None,
-    unit_eselon: str | None = None,
+    unit_eselon: str | list[str] | None = None,
 ) -> dict[str, Any]:
     datasets = sorted(
         _performance_datasets(db),
@@ -621,6 +691,7 @@ def get_dashboard(
             "overview": _make_group("Semua Pegawai", []),
             "overview_previous": None,
             "overview_comparison": {},
+            "overview_unit_sangat_istimewa": [],
             "units": [],
         }
 
@@ -662,6 +733,7 @@ def get_dashboard(
     overview = _cached_filtered_overview(cache, filter_key, filtered_records)
     overview_previous = None
     overview_comparison = {}
+    previous_records: list[PerformanceKinerjaRecord] | None = None
     if previous_cache is not None:
         previous_records = _dashboard_filtered_records(
             previous_cache,
@@ -695,6 +767,10 @@ def get_dashboard(
         "overview": overview,
         "overview_previous": overview_previous,
         "overview_comparison": overview_comparison,
+        "overview_unit_sangat_istimewa": _overview_unit_sangat_istimewa(
+            filtered_records,
+            previous_records,
+        ),
         "units": (
             _units_with_comparisons(
                 _units_for_eselon(cache, unit_eselon),

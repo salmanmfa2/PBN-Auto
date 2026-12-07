@@ -5,7 +5,7 @@ import {
   getPerformanceRecordFilterOptions,
   getPerformanceReferenceEmployee,
   updatePerformanceRecord,
-} from '../../services/api';
+} from '../../features/performance/api/performanceApi';
 import type {
   PerformanceFormula,
   PerformanceRecord,
@@ -15,7 +15,7 @@ import type {
   PerformanceRecordMutationResponse,
   PerformanceRecordSourceMode,
   PerformanceReferenceEmployee,
-} from '../../types';
+} from '../../features/performance/api/performanceTypes';
 import { Spinner } from '../Spinner';
 
 type NumericField =
@@ -249,15 +249,12 @@ function computeScores(values: PerformanceRecordMutationRequest) {
   return { nkpPerhitungan, nkpAkhir };
 }
 
-function scoreStatus(score: number | null, roundToTwoDecimals = false): string {
+function scoreStatus(score: number | null): string {
   if (score === null) return 'Tidak tersedia';
-  const evaluatedScore = roundToTwoDecimals
-    ? Math.round((score + Number.EPSILON) * 100) / 100
-    : score;
-  if (evaluatedScore >= 115) return 'Sangat Istimewa';
-  if (evaluatedScore >= 110) return 'Istimewa';
-  if (evaluatedScore >= 100) return 'Tinggi';
-  if (evaluatedScore >= 90) return 'Sedang';
+  if (score >= 115) return 'Sangat Istimewa';
+  if (score >= 110) return 'Istimewa';
+  if (score >= 100) return 'Tinggi';
+  if (score >= 90) return 'Sedang';
   return 'Rendah';
 }
 
@@ -265,6 +262,15 @@ function formatValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'number') return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
   return String(value);
+}
+
+function formatScoreValue(value: number | null): string {
+  if (value === null) return '—';
+  const displayed = Math.trunc((value + Number.EPSILON) * 100) / 100;
+  return new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(displayed);
 }
 
 export function PerformanceRecordEditor({
@@ -636,17 +642,17 @@ export function PerformanceRecordEditor({
                 <div className="mt-4 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-4 text-xs sm:grid-cols-2">
                   <p className="text-slate-400">
                     NKP Perhitungan:{' '}
-                    <strong className="font-mono text-slate-100">{formatValue(scorePreview.nkpPerhitungan)}</strong>
+                    <strong className="font-mono text-slate-100">{formatScoreValue(scorePreview.nkpPerhitungan)}</strong>
                   </p>
                   <p className="text-slate-400">
                     Status NKP Perhitungan:{' '}
                     <strong className="text-slate-100">
-                      {scoreStatus(scorePreview.nkpPerhitungan, true)}
+                      {scoreStatus(scorePreview.nkpPerhitungan)}
                     </strong>
                   </p>
                   <p className="text-slate-400">
                     NKP Akhir:{' '}
-                    <strong className="font-mono text-sky-300">{formatValue(scorePreview.nkpAkhir)}</strong>
+                    <strong className="font-mono text-sky-300">{formatScoreValue(scorePreview.nkpAkhir)}</strong>
                   </p>
                   <p className="text-slate-400">
                     Status:{' '}

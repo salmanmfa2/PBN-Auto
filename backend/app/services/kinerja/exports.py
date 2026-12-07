@@ -34,7 +34,7 @@ def _style_export_header(worksheet) -> None:
 def create_unit_analysis_workbook(
     db: Session,
     period: str | None = None,
-    unit_eselon: str | None = None,
+    unit_eselon: str | list[str] | None = None,
 ) -> bytes:
     workbook = Workbook()
     worksheet = workbook.active

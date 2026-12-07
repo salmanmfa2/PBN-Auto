@@ -1,0 +1,19 @@
+# Engineering Guardrails & Architecture Rules (MPK Workspace / PBN Cleaner)
+
+You are working in a full-stack TypeScript (React 19 + Vite + Tailwind v3) and Python (FastAPI + SQLAlchemy + Pandas) monorepo. Enforce the rules in `ARCHITECTURE.md` at all times:
+
+## 1. Frontend Architecture & File Size Limits
+- **Hard 250-Line Limit**: No React component or page file (`.tsx`) may exceed **250 lines (~10 KB)**. Split large views into focused subcomponents, hooks, and pure utility modules. Never export non-component constants/helpers from `.tsx` component files (keep Fast Refresh clean).
+- **Thin Page Shells**: Files in `frontend/src/pages/` must ONLY handle route/query parameters and page-level layout composition. All data fetching, state hooks, modals, tables, forms, and charts MUST live inside `frontend/src/features/<domain>/` (`components/`, `hooks/`, `utils/`, `__tests__/`).
+- **Domain-Split API Modules**: Do NOT add new endpoints to the monolithic `frontend/src/services/api.ts`. Place domain endpoints in `frontend/src/services/api/<domain>.ts` (`auth.ts`, `admin.ts`, `kinerja.ts`, `pelantikan.ts`, `mpk.ts`, `mutation.ts`, `insight.ts`, `candidates.ts`, `pltPlh.ts`, `cleaning.ts`) using shared Axios request/auth interceptors in `services/api/client.ts`.
+- **Mandatory Testing**: Every refactored or new frontend domain MUST include Vitest + React Testing Library (`@testing-library/react` + `jsdom`) unit/integration tests before work is considered complete.
+
+## 2. Backend & Repository Hygiene
+- **Layered Backend**: Keep `backend/app/api/` thin (HTTP routing + `require_menu_access` / `get_current_user` guards); put business logic in `backend/app/services/<domain>/`, schemas in `backend/app/schemas/`, and DB access in `backend/app/models/` & `backend/app/repositories/`.
+- **SQL Migration Ordering**: SQL scripts in `backend/sql/` must use unique, strictly sequential numeric prefixes (`001_`, `002_`, ..., `007_`). Never introduce duplicate prefixes.
+- **Asset & Git Hygiene**: Never commit `__pycache__/`, `.pyc`, `.env`, `dist/`, or duplicate static assets (canonical map TopoJSON lives only in `frontend/public/maps/`).
+
+## 3. Verification Before Completion
+Always verify changes by running:
+- Backend: `cd backend && pytest`
+- Frontend: `cd frontend && npx tsc --noEmit && npm run lint && npm run test && npm run build`

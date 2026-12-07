@@ -169,10 +169,14 @@ class CandidatePreparationApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         self.assertEqual(response.json()["sort_order"], 0)
 
-        updated = self.client.put(
-            f"/candidate-preparation/workspaces/{low['id']}/candidates/501",
-            json={"consideration": "Rekam jejak dan kompetensi."},
-        )
+        with patch(
+            "app.services.candidate_preparation_service.fetch_employee_profiles",
+            return_value={501: employee_profile(501, 4)},
+        ):
+            updated = self.client.put(
+                f"/candidate-preparation/workspaces/{low['id']}/candidates/501",
+                json={"consideration": "Rekam jejak dan kompetensi."},
+            )
         self.assertEqual(updated.status_code, 200, updated.text)
         self.assertEqual(updated.json()["consideration"], "Rekam jejak dan kompetensi.")
 

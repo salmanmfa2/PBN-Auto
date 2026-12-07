@@ -37,6 +37,8 @@ class PbnDashboardRouteTests(unittest.TestCase):
         self.assertIn(("/insights/pbn/database/dashboard/retirement-people", "POST"), registered_routes)
         self.assertIn(("/insights/pbn/database/dashboard/rotation-people", "POST"), registered_routes)
         self.assertIn(("/insights/pbn/database/dashboard/abk-map", "POST"), registered_routes)
+        self.assertIn(("/insights/pbn/database/download/columns", "POST"), registered_routes)
+        self.assertIn(("/insights/pbn/database/download", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard/people", "POST"), registered_routes)
         self.assertIn(("/insights-beta/pbn/dashboard/retirement-people", "POST"), registered_routes)
@@ -457,6 +459,80 @@ class PbnDashboardTests(unittest.TestCase):
         worksheet = workbook["Sheet1"]
         date_column = result["columns"].index("TMT JF Keterampilan") + 1
         self.assertIsInstance(worksheet.cell(row=2, column=date_column).value, datetime)
+
+
+class PbnDownloadServiceTests(unittest.TestCase):
+    def test_download_columns_and_reference_enrichment(self) -> None:
+        from app.schemas.pbn_dashboard import PbnDownloadRequest
+        from app.services import pbn_download_service
+
+        source = pd.DataFrame({
+            "Nama Gelar": ["Alice", "Bob"],
+            "Sex": ["F", "M"],
+            "Usia (th.)": [30, 40],
+            "TMT Jabatan": [date(2020, 1, 1), date(2022, 1, 1)],
+            "Eselon": ["III", "IV"],
+            "Pendidikan Terakhir (Short)": ["S1", "S2"],
+            "Rumpun Pdd Terakhir": ["Teknik", "Sosial"],
+            "Region Homebase": ["Jawa", "Sumatera"],
+            "Unit Eselon II": ["Kanwil Jawa Barat", "Kanwil Sumatera Utara"],
+            "Unit Kerja": [
+                "Kantor Wilayah Direktorat Jenderal Perbendaharaan Provinsi Jawa Barat",
+                "Kantor Wilayah Direktorat Jenderal Perbendaharaan Provinsi Sumatera Utara",
+            ],
+            "Agama": ["Islam", "Kristen"],
+        })
+
+        with patch("app.repositories.pbn_dashboard_repository.load_pbnopen_source", return_value=source):
+            catalog = pbn_download_service.get_download_columns(PbnDashboardFilters(eselon=["III"]))
+
+        self.assertEqual(catalog["total_rows"], 1)
+        self.assertEqual(catalog["unfiltered_rows"], 2)
+        source_cols = [c for c in catalog["columns"] if c["group"] == "source"]
+        location_cols = [c for c in catalog["columns"] if c["group"] == "location"]
+        ref_key_cols = [c for c in catalog["columns"] if c["group"] == "ref_keys"]
+        self.assertTrue(all(c["default_selected"] for c in source_cols))
+        self.assertTrue(all(not c["default_selected"] for c in location_cols + ref_key_cols))
+
+        fake_standards = {
+            "units": [
+                {
+                    "id": 1,
+                    "unit_name": "Kanwil DJPb Prov. Jawa Barat",
+                    "kode_unit": "110",
+                    "nomenklatur": "KANWIL JABAR",
+                    "unit_type": "Kanwil",
+                    "kelas": "A",
+                    "provinsi": "Jawa Barat",
+                    "region": "Jawa",
+                    "latitude": -6.9,
+                    "longitude": 107.6,
+                    "total_standard": 100,
+                    "staff_standard": 70,
+                }
+            ]
+        }
+        request = PbnDownloadRequest(
+            filters=PbnDashboardFilters(eselon=["III"]),
+            columns=["src:Nama Gelar", "ref_abk:unit_type", "ref_abk:provinsi", "ref_key:eselon_id"],
+            format="xlsx",
+            ignore_filters=False,
+        )
+        with (
+            patch("app.repositories.pbn_dashboard_repository.load_pbnopen_source", return_value=source),
+            patch("app.services.unit_standard_service.list_unit_standards", return_value=fake_standards),
+            patch("app.services.pbn_download_service._load_reference_id_map", return_value={"iii": 3}),
+        ):
+            xlsx_bytes, media_type, filename = pbn_download_service.export_pbnopen_dataset(request, db=None)  # type: ignore[arg-type]
+
+        self.assertTrue(filename.endswith(".xlsx"))
+        self.assertIn("spreadsheetml", media_type)
+        wb = load_workbook(BytesIO(xlsx_bytes))
+        ws = wb["Insight Hub Data"]
+        headers = [cell.value for cell in ws[1]]
+        rows = list(ws.iter_rows(min_row=2, values_only=True))
+        self.assertEqual(headers, ["Nama Gelar", "Ref Lokasi · Tipe Unit", "Ref Lokasi · Provinsi", "Ref Key · eselon_id"])
+        self.assertEqual(rows, [("Alice", "Kanwil", "Jawa Barat", 3)])
 
 
 if __name__ == "__main__":

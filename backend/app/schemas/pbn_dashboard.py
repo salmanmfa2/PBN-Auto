@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -123,6 +125,7 @@ class PbnAbkUnitItem(BaseModel):
     staff_fulfillment_pct: float | None = None
     retiring_1y_total: int
     retiring_1y_staff: int
+    is_active: bool = True
 
 
 class PbnAbkMapSummary(BaseModel):
@@ -143,3 +146,26 @@ class PbnAbkMapResponse(BaseModel):
     sheet_name: str
     summary: PbnAbkMapSummary
     units: list[PbnAbkUnitItem]
+
+
+class PbnDownloadColumnOption(BaseModel):
+    key: str
+    label: str
+    group: Literal["source", "location", "ref_keys"]
+    source_table: str
+    default_selected: bool = False
+
+
+class PbnDownloadColumnsResponse(BaseModel):
+    dataset_id: str
+    sheet_name: str
+    total_rows: int
+    unfiltered_rows: int
+    columns: list[PbnDownloadColumnOption]
+
+
+class PbnDownloadRequest(BaseModel):
+    filters: PbnDashboardFilters = Field(default_factory=PbnDashboardFilters)
+    columns: list[str] = Field(min_length=1)
+    format: Literal["xlsx", "csv"] = "xlsx"
+    ignore_filters: bool = False

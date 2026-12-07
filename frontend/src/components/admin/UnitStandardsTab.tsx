@@ -34,6 +34,7 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
   const [isSaving, setIsSaving] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [togglingUnitId, setTogglingUnitId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -315,6 +316,7 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
                 <th className="border-b border-slate-800 px-4 py-3 font-semibold">Koordinat</th>
                 <th className="border-b border-slate-800 px-4 py-3 font-semibold">Total Standard</th>
                 <th className="border-b border-slate-800 px-4 py-3 font-semibold">Staff Standard (Es. 5,7,8,9,10)</th>
+                <th className="border-b border-slate-800 px-4 py-3 font-semibold">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -369,12 +371,46 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
                         aria-label={`Staff standard ${unit.unit_name}`}
                       />
                     </td>
+                    <td className="px-4 py-2">
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          disabled={togglingUnitId === unit.id}
+                          onClick={() => {
+                            const nextActive = unit.is_active === false;
+                            setTogglingUnitId(unit.id);
+                            setError(null);
+                            void apiClient.setUnitStandardActive(unit.id, nextActive)
+                              .then((updated) => {
+                                setUnits((prev) => prev.map((u) => (u.id === unit.id ? { ...u, is_active: updated.is_active } : u)));
+                              })
+                              .catch((err) => {
+                                setError(err instanceof Error ? err.message : 'Gagal mengubah status unit.');
+                              })
+                              .finally(() => setTogglingUnitId(null));
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                            unit.is_active === false
+                              ? 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-emerald-500/40 hover:text-emerald-200'
+                              : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-200'
+                          }`}
+                        >
+                          {togglingUnitId === unit.id ? '…' : unit.is_active === false ? 'Nonaktif' : 'Aktif'}
+                        </button>
+                      ) : (
+                        <span className={`inline-flex rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
+                          unit.is_active === false ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/15 text-emerald-300'
+                        }`}>
+                          {unit.is_active === false ? 'Nonaktif' : 'Aktif'}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
               {filteredUnits.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
                     Tidak ada unit kerja yang cocok dengan filter.
                   </td>
                 </tr>

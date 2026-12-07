@@ -1,34 +1,62 @@
 # Python
 __pycache__/
+**/__pycache__/
 *.py[cod]
+*$py.class
 *.pyo
 *.pyd
-*.pyc
 *.pdb
 *.whl
 *.egg-info/
+.Python
+.venv/
 venv/
+ENV/
+backend/.venv/
 backend/venv/
 backend/local-data/
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Node
+# Node & Frontend
 node_modules/
-frontend/node_modules/
+**/node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
 
 # Environment files
 .env
 .env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 
-# VS Code
+# Editors & IDEs
 .vscode/
-
-# Build/dist
-dist/
-build/
+.idea/
+*.swp
+*.swo
+*~
 
 # Logs
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
 # OS
 .DS_Store
 Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+$RECYCLE.BIN/

@@ -6,6 +6,7 @@ USE pbncleaner;
 CREATE TABLE IF NOT EXISTS ref_unit_kerja (
   unit_kerja_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   value VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (unit_kerja_id),
   UNIQUE KEY uq_ref_unit_kerja_value (value)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

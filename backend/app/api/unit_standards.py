@@ -2,13 +2,15 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, get_super_admin
 from app.api.menu_access import require_menu_access
 from app.history_db import get_history_db
 from app.models.auth import User
 from app.schemas.unit_standard import (
+    UnitStandardActiveUpdate,
     UnitStandardBulkUpdateRequest,
     UnitStandardImportResponse,
+    UnitStandardItem,
     UnitStandardListResponse,
 )
 from app.services import unit_standard_service
@@ -89,3 +91,25 @@ async def import_unit_standards_endpoint(
 def sync_unit_locations_endpoint(db: Session = Depends(get_history_db)):
     unit_standard_service.seed_unit_locations(db)
     return unit_standard_service.list_unit_standards(db)
+
+
+@router.patch(
+    "/{unit_id}/active",
+    response_model=UnitStandardItem,
+    dependencies=[Depends(require_menu_access("admin", "edit"))],
+)
+def set_unit_active_endpoint(
+    unit_id: int,
+    payload: UnitStandardActiveUpdate,
+    db: Session = Depends(get_history_db),
+    current_user: User = Depends(get_super_admin),
+):
+    try:
+        return unit_standard_service.set_unit_active(
+            db,
+            unit_id,
+            payload.is_active,
+            current_user.user,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

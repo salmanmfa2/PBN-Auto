@@ -21,6 +21,7 @@ const dateTimeFormatter = new Intl.DateTimeFormat('id-ID', {
 });
 
 const THEME_STORAGE_KEY = 'pbn.theme.guest';
+const TOOLBAR_HIDDEN_STORAGE_KEY = 'pbn.toolbar.hidden';
 const themeOptions: Array<{
   value: ThemeName;
   label: string;
@@ -48,6 +49,16 @@ const themeOptions: Array<{
 ];
 
 const PATCH_NOTES = [
+  {
+    version: '1.7.1',
+    label: '1.7.1',
+    items: [
+      'Insight Hub — Tab Download Data: unduh dataset aktif fetch_pbnopen (.xlsx/.csv) sesuai filter aktif atau seluruh database, dengan default seluruh kolom utama serta pilihan opsional kolom referensi lokasi/standar ABK dan kunci referensi (pangkat_id, eselon_id, pendidikan_id, unit_kerja_id, rumpun_id).',
+      'Insight Hub — Standardisasi Unit: perbaikan hitungan bezetting Staf (Es. 5, 7, 8, 9, 10) melalui penghubungan ke ref_eselon/dt_employee, serta tombol Aktifkan/Nonaktifkan Unit (is_active) pada Peta ABK dan modal Standar Unit yang tersinkron ke ref_unit_kerja.',
+      'Analisis Kinerja: tombol Resync Skor manual, filter Eselon checkbox multi-pilih pada tab Unit Eselon II, grafik persentase NKP Akhir Sangat Istimewa per Unit (dengan perbandingan NKP Perhitungan) dan KPI Jumlah NPK 120 pada Overview, serta header ringkas dengan sidebar Dataset Kinerja yang dapat disembunyikan.',
+      'AppToolbar: menambahkan mode sembunyi penuh ke tepi kanan layar selain tombol sembunyi parsial alat tambahan.',
+    ],
+  },
   {
     version: '1.7.0',
     label: '1.7.0',
@@ -285,7 +296,7 @@ export function AppToolbar() {
   const [sessionRemainingSeconds, setSessionRemainingSeconds] = useState<number | null>(null);
   const [sessionRefreshing, setSessionRefreshing] = useState(false);
   const [activeDialog, setActiveDialog] = useState<ToolbarDialog>(null);
-  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.0');
+  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.1');
   const [apiTestState, setApiTestState] = useState<ApiTestState>('idle');
   const [apiDiagnostics, setApiDiagnostics] = useState<apiClient.ApiDiagnostic[]>([]);
   const [apiElapsedMs, setApiElapsedMs] = useState<number | null>(null);
@@ -294,6 +305,13 @@ export function AppToolbar() {
   const [themeSaving, setThemeSaving] = useState(false);
   const [themeError, setThemeError] = useState<string | null>(null);
   const [showExtraTools, setShowExtraTools] = useState(false);
+  const [isToolbarTotallyHidden, setIsToolbarTotallyHidden] = useState(() => {
+    try {
+      return window.localStorage.getItem(TOOLBAR_HIDDEN_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [landingUiMode, setLandingUiModeState] = useState(getLandingUiMode);
   const [isDragging, setIsDragging] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -600,6 +618,18 @@ export function AppToolbar() {
     setShowExtraTools((visible) => !visible);
   };
 
+  const toggleTotalHide = (hidden: boolean) => {
+    setIsToolbarTotallyHidden(hidden);
+    if (hidden) {
+      setThemeMenuOpen(false);
+    }
+    try {
+      window.localStorage.setItem(TOOLBAR_HIDDEN_STORAGE_KEY, String(hidden));
+    } catch {
+      // Ignore storage failures in restricted contexts.
+    }
+  };
+
   const toggleLandingUi = async () => {
     const nextMode = landingUiMode === 'legacy' ? 'alternative' : 'legacy';
     setLandingUiModeState(nextMode);
@@ -642,17 +672,31 @@ export function AppToolbar() {
 
   return (
     <>
-      <aside
-        ref={toolbarRef}
-        className={`app-toolbar-capsule fixed z-50 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-2 rounded-2xl border border-slate-700/85 bg-slate-900/90 px-3 py-2 shadow-xl shadow-slate-950/40 backdrop-blur-md motion-reduce:transition-none ${
-          isDragging ? 'ring-2 ring-sky-400/50' : 'transition-[left,top] duration-200 ease-out'
-        }`}
-        style={{
-          left: toolbarPosition.left ?? undefined,
-          right: toolbarPosition.left === null ? 12 : undefined,
-          top: toolbarPosition.top,
-        }}
-      >
+      {isToolbarTotallyHidden ? (
+        <button
+          type="button"
+          onClick={() => toggleTotalHide(false)}
+          aria-label="Tampilkan toolbar"
+          title="Tampilkan toolbar"
+          style={{ top: toolbarPosition.top }}
+          className="app-toolbar-capsule fixed right-0 z-50 flex h-10 w-7 items-center justify-center rounded-l-xl border border-r-0 border-slate-700/85 bg-slate-900/90 text-slate-300 shadow-lg shadow-slate-950/40 backdrop-blur-md transition hover:w-8 hover:text-white focus:outline-none focus:ring-2 focus:ring-brand-400"
+        >
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+      ) : (
+        <aside
+          ref={toolbarRef}
+          className={`app-toolbar-capsule fixed z-50 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-2 rounded-2xl border border-slate-700/85 bg-slate-900/90 px-3 py-2 shadow-xl shadow-slate-950/40 backdrop-blur-md motion-reduce:transition-none ${
+            isDragging ? 'ring-2 ring-sky-400/50' : 'transition-[left,top] duration-200 ease-out'
+          }`}
+          style={{
+            left: toolbarPosition.left ?? undefined,
+            right: toolbarPosition.left === null ? 12 : undefined,
+            top: toolbarPosition.top,
+          }}
+        >
         {/* Draggable Identity & Live WIB Clock */}
         <div
           role="group"
@@ -835,10 +879,10 @@ export function AppToolbar() {
               </ToolbarActionButton>
 
               <ToolbarActionButton
-                tooltip="Patch Notes (v1.7.0)"
+                tooltip="Patch Notes (v1.7.1)"
                 ariaLabel="Buka Patch Notes"
                 onClick={() => {
-                  setSelectedPatchVersion('1.7.0');
+                  setSelectedPatchVersion('1.7.1');
                   setActiveDialog('patch');
                 }}
               >
@@ -897,8 +941,8 @@ export function AppToolbar() {
             </div>
           )}
 
-          {/* Session Sign In / Out */}
-          <div className="border-l border-slate-700/80 pl-1.5">
+          {/* Session Sign In / Out & Total Hide */}
+          <div className="flex items-center gap-1 border-l border-slate-700/80 pl-1.5">
             <ToolbarActionButton
               tooltip={mode === 'guest' ? 'Masuk / Daftar' : 'Keluar Akun'}
               ariaLabel={mode === 'guest' ? 'Masuk atau daftar' : `Keluar dari akun ${user?.user ?? ''}`}
@@ -913,9 +957,19 @@ export function AppToolbar() {
                 )}
               </svg>
             </ToolbarActionButton>
+            <ToolbarActionButton
+              tooltip="Sembunyikan ke tepi kanan"
+              ariaLabel="Sembunyikan seluruh toolbar ke tepi kanan"
+              onClick={() => toggleTotalHide(true)}
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </ToolbarActionButton>
           </div>
         </div>
-      </aside>
+        </aside>
+      )}
 
       {/* MODAL DIALOGS */}
       {activeDialog && (

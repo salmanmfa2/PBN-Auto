@@ -6,7 +6,10 @@ from numbers import Real
 from typing import Any, NamedTuple
 
 import pandas as pd
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.history_db import engine
 from app.repositories import pbn_dashboard_repository
 from app.schemas.pbn_dashboard import PbnDashboardFilters
 from app.services import unit_standard_service
@@ -806,6 +809,52 @@ def _pct_or_none(bezetting: int, standard: int | None) -> float | None:
     return round(bezetting * 100.0 / standard, 1)
 
 
+def _load_eselon_id_by_label() -> dict[str, int]:
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text("SELECT `eselon_id`, `value` FROM `pbncleaner`.`ref_eselon`")
+            ).mappings().all()
+    except SQLAlchemyError:
+        return {}
+    mapping: dict[str, int] = {}
+    for row in rows:
+        raw_val = row["value"]
+        raw_id = row["eselon_id"]
+        if raw_val is None or raw_id is None:
+            continue
+        label = str(raw_val).strip().casefold()
+        if label:
+            try:
+                mapping[label] = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+    return mapping
+
+
+def _load_dt_employee_eselon_by_nip() -> dict[str, int]:
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text("SELECT `NIP`, `eselon_id` FROM `pbncleaner`.`dt_employee`")
+            ).mappings().all()
+    except SQLAlchemyError:
+        return {}
+    mapping: dict[str, int] = {}
+    for row in rows:
+        raw_nip = row["NIP"]
+        raw_id = row["eselon_id"]
+        if raw_nip is None or raw_id is None:
+            continue
+        nip = str(raw_nip).strip().lstrip("'")
+        if nip:
+            try:
+                mapping[nip] = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+    return mapping
+
+
 def get_pbnopen_abk_map(
     filters: PbnDashboardFilters,
     db: Any,
@@ -840,6 +889,16 @@ def get_pbnopen_abk_map(
         ),
         None,
     )
+    nip_col = next(
+        (
+            col
+            for col in source.columns
+            if _normalize_column_name(col) == "nip"
+        ),
+        None,
+    )
+    eselon_id_by_label = _load_eselon_id_by_label() if eselon_id_col is None else {}
+    eselon_id_by_nip: dict[str, int] | None = None
     birth_col = next(
         (
             col
@@ -874,10 +933,23 @@ def get_pbnopen_abk_map(
                 eselon_id = int(row[eselon_id_col])
             except (TypeError, ValueError):
                 eselon_id = 0
-        elif eselon_label_col is not None:
-            label = _display_category(row[eselon_label_col]).casefold()
-            if label in {"ii.a", "fungs. ahli madya"}:
-                eselon_id = 2 if label == "ii.a" else 11
+        else:
+            if eselon_label_col is not None:
+                label = _display_category(row[eselon_label_col]).casefold()
+                if label in eselon_id_by_label:
+                    eselon_id = eselon_id_by_label[label]
+                elif label == "ii.b" and "ii.a" in eselon_id_by_label:
+                    eselon_id = eselon_id_by_label["ii.a"]
+            if eselon_id == 0 and nip_col is not None:
+                if eselon_id_by_nip is None:
+                    eselon_id_by_nip = _load_dt_employee_eselon_by_nip()
+                nip_val = str(row[nip_col] or "").strip().lstrip("'")
+                if nip_val in eselon_id_by_nip:
+                    eselon_id = eselon_id_by_nip[nip_val]
+            if eselon_id == 0 and eselon_label_col is not None:
+                label = _display_category(row[eselon_label_col]).casefold()
+                if label in {"ii.a", "fungs. ahli madya"}:
+                    eselon_id = 2 if label == "ii.a" else 11
 
         is_staff = eselon_id in unit_standard_service.STAFF_ESELON_IDS
         if is_staff:
@@ -901,6 +973,7 @@ def get_pbnopen_abk_map(
     configured_total_units = 0
     configured_staff_units = 0
     mapped_units = 0
+    active_unit_count = 0
 
     for std_unit in standards_data["units"]:
         key = std_unit["unit_name"].casefold()
@@ -909,17 +982,20 @@ def get_pbnopen_abk_map(
         staff_bez = bucket["staff"]
         total_std = std_unit["total_standard"]
         staff_std = std_unit["staff_standard"]
+        is_active = bool(std_unit.get("is_active", True))
 
-        if std_unit["latitude"] is not None and std_unit["longitude"] is not None:
-            mapped_units += 1
-        if total_std is not None and total_std > 0:
-            configured_total_units += 1
-            overall_total_bez += total_bez
-            overall_total_std += total_std
-        if staff_std is not None and staff_std > 0:
-            configured_staff_units += 1
-            overall_staff_bez += staff_bez
-            overall_staff_std += staff_std
+        if is_active:
+            active_unit_count += 1
+            if std_unit["latitude"] is not None and std_unit["longitude"] is not None:
+                mapped_units += 1
+            if total_std is not None and total_std > 0:
+                configured_total_units += 1
+                overall_total_bez += total_bez
+                overall_total_std += total_std
+            if staff_std is not None and staff_std > 0:
+                configured_staff_units += 1
+                overall_staff_bez += staff_bez
+                overall_staff_std += staff_std
 
         unit_items.append(
             {
@@ -940,6 +1016,7 @@ def get_pbnopen_abk_map(
                 "staff_fulfillment_pct": _pct_or_none(staff_bez, staff_std),
                 "retiring_1y_total": bucket["ret_total"],
                 "retiring_1y_staff": bucket["ret_staff"],
+                "is_active": is_active,
             }
         )
 
@@ -947,7 +1024,7 @@ def get_pbnopen_abk_map(
         "dataset_id": "pbncleaner.fetch_pbnopen",
         "sheet_name": data.sheet_name,
         "summary": {
-            "total_units": len(unit_items),
+            "total_units": active_unit_count,
             "mapped_units": mapped_units,
             "configured_total_units": configured_total_units,
             "configured_staff_units": configured_staff_units,

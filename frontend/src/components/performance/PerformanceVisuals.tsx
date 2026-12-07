@@ -1,5 +1,8 @@
 import { Fragment, useId } from 'react';
-import type { PerformanceHistogramBin } from '../../types';
+import type {
+  PerformanceHistogramBin,
+  PerformanceOverviewUnitSangatIstimewa,
+} from '../../types';
 
 const numberFormatter = new Intl.NumberFormat('id-ID', {
   maximumFractionDigits: 2,
@@ -292,5 +295,232 @@ export function StatusDistribution({
         );
       })}
     </ul>
+  );
+}
+
+const UNIT_ABBREVIATION_STOP_WORDS = new Set([
+  'dan',
+  'di',
+  'ke',
+  'dari',
+  'pada',
+  'untuk',
+  'yang',
+  'serta',
+  'atau',
+  'dengan',
+]);
+
+export function formatShortUnitEselonIILabel(label: string): string {
+  const trimmed = label.trim();
+  if (!trimmed) return 'Unidentified';
+  if (/^unidentified$/i.test(trimmed)) return 'Unidentified';
+  if (/^sekretariat direktorat jenderal\b/i.test(trimmed)) return 'Setditjen';
+  if (/^tenaga pengkaji bidang perbendaharaan\b/i.test(trimmed)) return 'Tenji';
+
+  const kanwilMatch = /^(?:kantor wilayah direktorat jenderal perbendaharaan|kanwil djpb)\s+(?:provinsi|prov\.?)\s+(.+)$/i.exec(trimmed);
+  if (kanwilMatch) {
+    return kanwilMatch[1].trim();
+  }
+
+  const direktoratMatch = /^direktorat\s+(.+)$/i.exec(trimmed);
+  if (direktoratMatch) {
+    const words = direktoratMatch[1].trim().split(/\s+/);
+    const romanNumerals: string[] = [];
+    const initials: string[] = [];
+    for (const word of words) {
+      const clean = word.replace(/[^A-Za-z0-9]/g, '');
+      if (!clean) continue;
+      if (/^(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)$/i.test(clean)) {
+        romanNumerals.push(clean.toUpperCase());
+        continue;
+      }
+      if (UNIT_ABBREVIATION_STOP_WORDS.has(clean.toLowerCase())) {
+        continue;
+      }
+      initials.push(clean[0].toUpperCase());
+    }
+    const abbr = initials.join('') + (romanNumerals.length ? ` ${romanNumerals.join(' ')}` : '');
+    return abbr ? `Dit. ${abbr}` : trimmed;
+  }
+
+  return trimmed;
+}
+
+export function UnitSangatIstimewaBarChart({
+  items,
+  isCompareMode = false,
+  currentPeriod,
+  previousPeriod,
+}: {
+  items: PerformanceOverviewUnitSangatIstimewa[];
+  isCompareMode?: boolean;
+  currentPeriod?: string;
+  previousPeriod?: string | null;
+}) {
+  if (items.length === 0) {
+    return (
+      <p className="py-4 text-sm text-slate-400">
+        Tidak ada data unit untuk filter yang dipilih.
+      </p>
+    );
+  }
+
+  const comparing = Boolean(isCompareMode && previousPeriod);
+  const hasCalculationBaseline = items.some(
+    (item) => item.nkp_perhitungan_sangat_istimewa_percentage !== undefined,
+  );
+  const maximumPercentage = Math.max(
+    1,
+    ...items.map((item) => Math.max(
+      item.sangat_istimewa_percentage,
+      item.nkp_perhitungan_sangat_istimewa_percentage ?? 0,
+    )),
+    ...(comparing
+      ? items.map((item) => item.previous_sangat_istimewa_percentage ?? 0)
+      : []),
+  );
+
+  return (
+    <div>
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5 text-xs">
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-300">
+            <span className="size-2.5 rounded-xs bg-emerald-400" aria-hidden="true" />
+            {comparing ? `${currentPeriod} (NKP Akhir)` : 'NKP Akhir Sangat Istimewa'}
+          </span>
+          {hasCalculationBaseline && (
+            <>
+              <span className="inline-flex items-center gap-1.5 text-sky-300">
+                <span className="size-2.5 rounded-xs bg-sky-400" aria-hidden="true" />
+                NKP Perhitungan (naik setelah koreksi)
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-amber-300">
+                <span className="size-2.5 rounded-xs bg-amber-400/85" aria-hidden="true" />
+                NKP Perhitungan (turun setelah koreksi)
+              </span>
+            </>
+          )}
+          {comparing && (
+            <span className="inline-flex items-center gap-1.5 text-slate-400">
+              <span className="size-2.5 rounded-xs bg-slate-400" aria-hidden="true" />
+              {previousPeriod}
+            </span>
+          )}
+        </div>
+      </div>
+      <ul className="max-h-[30rem] space-y-2.5 overflow-y-auto pr-1" aria-label="Grafik persentase NKP Akhir Sangat Istimewa per Unit Eselon II">
+        {items.map((item, index) => {
+          const shortLabel = formatShortUnitEselonIILabel(item.label);
+          const akhirPct = item.sangat_istimewa_percentage;
+          const perhitunganPct = item.nkp_perhitungan_sangat_istimewa_percentage ?? akhirPct;
+          const perhitunganCount = item.nkp_perhitungan_sangat_istimewa_count ?? item.sangat_istimewa_count;
+          const akhirWidth = (akhirPct / maximumPercentage) * 100;
+          const perhitunganWidth = (perhitunganPct / maximumPercentage) * 100;
+          const gapPp = akhirPct - perhitunganPct;
+          const previousPct = item.previous_sangat_istimewa_percentage ?? 0;
+          const previousWidth = (previousPct / maximumPercentage) * 100;
+          const ppDelta = item.previous_sangat_istimewa_percentage !== null
+            ? akhirPct - item.previous_sangat_istimewa_percentage
+            : null;
+          const changeColor = ppDelta === null
+            ? 'text-slate-400'
+            : ppDelta > 0
+              ? 'text-emerald-400'
+              : ppDelta < 0
+                ? 'text-rose-400'
+                : 'text-slate-400';
+
+          return (
+            <li
+              key={item.label}
+              className="perf-subpanel grid grid-cols-1 gap-2 rounded-xl border border-slate-800/70 bg-slate-900/40 px-3 py-2.5 sm:grid-cols-[minmax(9.5rem,13.5rem)_1fr_auto] sm:items-center sm:gap-4"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-slate-200 sm:text-sm" title={item.label}>
+                  <span className="mr-1.5 font-mono text-[11px] text-slate-400">
+                    {index + 1}.
+                  </span>
+                  {shortLabel}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <div
+                  className="flex h-3 overflow-hidden rounded-full bg-slate-800/90"
+                  title={`${item.label} — NKP Akhir: ${numberFormatter.format(akhirPct)}% (${item.sangat_istimewa_count}/${item.employee_count}) | NKP Perhitungan: ${numberFormatter.format(perhitunganPct)}% (${perhitunganCount}/${item.employee_count})`}
+                >
+                  {akhirPct > perhitunganPct ? (
+                    <>
+                      {perhitunganWidth > 0 && (
+                        <div
+                          className="h-full bg-sky-400 transition-all duration-300"
+                          style={{ width: `${perhitunganWidth}%` }}
+                        />
+                      )}
+                      <div
+                        className="h-full bg-emerald-400 transition-all duration-300"
+                        style={{ width: `${akhirWidth - perhitunganWidth}%` }}
+                      />
+                    </>
+                  ) : akhirPct < perhitunganPct ? (
+                    <>
+                      {akhirWidth > 0 && (
+                        <div
+                          className="h-full bg-emerald-400 transition-all duration-300"
+                          style={{ width: `${akhirWidth}%` }}
+                        />
+                      )}
+                      <div
+                        className="h-full bg-amber-400/85 transition-all duration-300"
+                        style={{ width: `${perhitunganWidth - akhirWidth}%` }}
+                      />
+                    </>
+                  ) : (
+                    <div
+                      className="h-full bg-emerald-400 transition-all duration-300"
+                      style={{ width: `${akhirWidth}%` }}
+                    />
+                  )}
+                </div>
+                {comparing && item.previous_sangat_istimewa_percentage !== null && (
+                  <div
+                    className="h-1.5 overflow-hidden rounded-full bg-slate-800/90"
+                    title={`${previousPeriod} · ${item.label}: ${numberFormatter.format(previousPct)}% (${item.previous_sangat_istimewa_count ?? 0}/${item.previous_employee_count ?? 0} pegawai)`}
+                  >
+                    <div
+                      className="h-full rounded-full bg-slate-400 transition-all duration-300"
+                      style={{ width: `${previousWidth}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="text-right font-mono text-xs tabular-nums sm:min-w-44">
+                <span className="font-semibold text-emerald-300">
+                  {numberFormatter.format(akhirPct)}%
+                </span>
+                <span className="ml-1.5 text-slate-400">
+                  ({numberFormatter.format(item.sangat_istimewa_count)}/{numberFormatter.format(item.employee_count)})
+                </span>
+                {item.nkp_perhitungan_sangat_istimewa_percentage !== undefined && (
+                  <span className="block text-[11px] text-slate-400">
+                    Perhitungan: {numberFormatter.format(perhitunganPct)}%
+                    {gapPp !== 0 && (
+                      <span className={gapPp > 0 ? ' text-emerald-400' : ' text-amber-300'}>
+                        {' '}({formatSignedNumber(gapPp)} pp)
+                      </span>
+                    )}
+                  </span>
+                )}
+                {comparing && item.previous_sangat_istimewa_percentage !== null && (
+                  <span className={`block text-[11px] font-semibold ${changeColor}`}>
+                    {previousPeriod}: {numberFormatter.format(previousPct)}% · Δ {formatSignedNumber(ppDelta)} pp
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

@@ -3,7 +3,7 @@
 import re
 from dataclasses import field
 from datetime import timezone
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -388,10 +388,7 @@ def get_status(nkp_akhir: Decimal | None) -> str:
     return "Rendah"
 
 def _get_nkp_perhitungan_status(nkp_perhitungan: Decimal | None) -> str:
-    if nkp_perhitungan is None:
-        return "Tidak tersedia"
-    displayed_score = nkp_perhitungan.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-    return get_status(displayed_score)
+    return get_status(nkp_perhitungan)
 
 def _calculate_nkp_perhitungan(
     nkp_awal: Decimal | None,
@@ -434,3 +431,8 @@ def _format_decimal(value: Decimal | None) -> float | None:
     if value is None:
         return None
     return float(value.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
+
+def _format_score_decimal(value: Decimal | None) -> float | None:
+    if value is None:
+        return None
+    return float(value.quantize(TWO_PLACES, rounding=ROUND_DOWN))

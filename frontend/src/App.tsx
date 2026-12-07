@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
 import AdminPage from './pages/AdminPage';
 import LandingPage from './pages/LandingPage';
-const AlternativeLandingPage = lazy(() => import('./pages/LandingPage_Alternative'));
 const CandidatePreparationPage = lazy(() => import('./pages/CandidatePreparationPage'));
 import AnalyticsPage from './pages/AnalyticsPage';
 import InsightHubPage from './pages/InsightHubPage';
@@ -141,24 +140,7 @@ function AppRoutes() {
           element={mode ? <Navigate to="/" replace /> : <LoginPage />}
         />
         <Route element={<RequireSession />}>
-          <Route
-            path="/"
-            element={
-              landingUiMode === 'alternative' ? (
-                <Suspense
-                  fallback={
-                    <main className="flex min-h-screen items-center justify-center bg-surface-950 text-sm text-slate-400">
-                      Memuat tampilan alternatif…
-                    </main>
-                  }
-                >
-                  <AlternativeLandingPage />
-                </Suspense>
-              ) : (
-                <LandingPage />
-              )
-            }
-          />
+          <Route path="/" element={<LandingPage mode={landingUiMode} />} />
           <Route element={<RequireMenuView menuKey="analytics" />}>
             <Route path="/pbn-analytics" element={<AnalyticsPage />} />
           </Route>

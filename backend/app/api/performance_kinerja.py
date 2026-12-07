@@ -116,7 +116,7 @@ def get_performance_dashboard(
     unit_eselon_ii: list[str] = Query(default=[]),
     unit_eselon_iii: list[str] = Query(default=[]),
     unit_eselon_iv: list[str] = Query(default=[]),
-    unit_eselon: str | None = None,
+    unit_eselon: list[str] = Query(default=[]),
     eselon: list[str] = Query(default=[]),
     period: str | None = Query(default=None, max_length=7),
     db: Session = Depends(get_history_db),
@@ -343,6 +343,31 @@ def restore_performance_period_formulas(
         raise _database_error("Could not restore the period's original formulas.") from exc
 
 
+@router.post(
+    "/datasets/{period}/resync-calculated",
+    response_model=PerformanceFormulaRestoreResult,
+    dependencies=[Depends(require_menu_access("analisis-kinerja", "edit"))],
+)
+def resync_performance_period_calculated_fields(
+    period: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_record_management.resync_period_calculated_fields(
+            db,
+            period,
+            changed_by_user=user.user,
+            changed_by_name=user.name,
+        )
+    except kinerja_record_management.PerformanceRecordNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not resync the period's calculated fields.") from exc
+
+
 @router.get(
     "/records/{nip}/audit",
     response_model=PerformanceKinerjaRecordAuditPage,
@@ -499,7 +524,7 @@ def undo_performance_correction_edit(
 @router.get("/exports/unit-eselon-ii")
 def download_unit_analysis(
     period: str | None = Query(default=None, max_length=7),
-    unit_eselon: str | None = None,
+    unit_eselon: list[str] = Query(default=[]),
     db: Session = Depends(get_history_db),
 ):
     try:

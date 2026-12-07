@@ -15,6 +15,7 @@ class UnitStandardItem(BaseModel):
     longitude: float | None = None
     total_standard: int | None = None
     staff_standard: int | None = None
+    is_active: bool = True
     updated_by: str | None = None
     updated_at: datetime | None = None
 
@@ -33,6 +34,10 @@ class UnitStandardUpdateItem(BaseModel):
 
 class UnitStandardBulkUpdateRequest(BaseModel):
     items: list[UnitStandardUpdateItem]
+
+
+class UnitStandardActiveUpdate(BaseModel):
+    is_active: bool
 
 
 class UnitStandardImportResponse(BaseModel):

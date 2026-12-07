@@ -15,11 +15,23 @@ class CorsOriginsTests(unittest.TestCase):
     def test_environment_origins_override_configured_origins(self):
         self.assertEqual(
             _get_cors_origins(),
-            ["http://127.0.0.1:8081", "http://192.168.1.20:8081"],
+            [
+                "http://127.0.0.1:8081",
+                "http://192.168.1.20:8081",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+            ],
         )
 
     @patch.dict(os.environ, {}, clear=True)
     @patch("main.CONFIG", {"cors_origins": ["http://configured-host:8081"]})
     def test_configured_origins_are_used_without_environment_override(self):
-        self.assertEqual(_get_cors_origins(), ["http://configured-host:8081"])
+        self.assertEqual(
+            _get_cors_origins(),
+            [
+                "http://configured-host:8081",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+            ],
+        )
 

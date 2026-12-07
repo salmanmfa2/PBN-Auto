@@ -5,7 +5,8 @@ from typing import Any
 
 import openpyxl
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.unit_standard import UnitStandard
@@ -76,6 +77,7 @@ def _serialize_unit(row: UnitStandard) -> dict[str, Any]:
         "longitude": row.longitude,
         "total_standard": row.total_standard,
         "staff_standard": row.staff_standard,
+        "is_active": bool(row.is_active),
         "updated_by": row.updated_by,
         "updated_at": row.updated_at,
     }
@@ -213,6 +215,46 @@ def bulk_update_unit_standards(
         row.updated_at = now
     db.commit()
     return list_unit_standards(db)
+
+
+def set_unit_active(
+    db: Session,
+    unit_id: int,
+    is_active: bool,
+    username: str,
+) -> dict[str, Any]:
+    ensure_unit_locations_seeded(db)
+    row = db.get(UnitStandard, unit_id)
+    if row is None:
+        raise ValueError(f"Unit standard ID {unit_id} not found.")
+
+    row.is_active = bool(is_active)
+    row.updated_by = username
+    row.updated_at = datetime.now(timezone.utc)
+
+    # Sync is_active to pbncleaner.ref_unit_kerja (handling both short and full Kanwil names)
+    candidate_names = [row.unit_name]
+    if row.unit_name.startswith(KANWIL_SHORT_PREFIX):
+        province = row.unit_name[len(KANWIL_SHORT_PREFIX):].strip()
+        candidate_names.append(f"{KANWIL_LONG_PREFIX}{province}")
+
+    try:
+        for candidate in candidate_names:
+            db.execute(
+                text(
+                    "UPDATE pbncleaner.ref_unit_kerja "
+                    "SET is_active = :is_active "
+                    "WHERE LOWER(TRIM(value)) = LOWER(:unit_name)"
+                ),
+                {"is_active": bool(is_active), "unit_name": candidate.strip()},
+            )
+    except SQLAlchemyError:
+        # Gracefully skip if pbncleaner.ref_unit_kerja or its is_active column is absent (e.g. unit test SQLite)
+        pass
+
+    db.commit()
+    db.refresh(row)
+    return _serialize_unit(row)
 
 
 def export_unit_standards_template(db: Session) -> BytesIO:

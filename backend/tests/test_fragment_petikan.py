@@ -5,13 +5,36 @@ from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.api.fragment_petikan import _extract_fragment_name, _sanitize_filename
 from app.api.auth import get_current_user, get_optional_current_user
+from app.history_db import Base, get_history_db
+from app.models.menu_access import MenuAccessPolicy
 from main import app
 
 
 class FragmentPetikanTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(self.engine, tables=[MenuAccessPolicy.__table__])
+        self.db = Session(self.engine)
+
+        def override_history_db():
+            yield self.db
+
+        app.dependency_overrides[get_history_db] = override_history_db
+
+    def tearDown(self) -> None:
+        app.dependency_overrides.pop(get_history_db, None)
+        self.db.close()
+        self.engine.dispose()
     def test_extract_fragment_name_uses_first_sdr_nip_match(self) -> None:
         text = "Sdr.  Ahmad Wijaya, S.E. (NIP 123 Sdr. Kedua (NIP 456"
         self.assertEqual(

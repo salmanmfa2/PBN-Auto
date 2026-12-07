@@ -521,6 +521,11 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             "99.99": "Sedang",
             "90": "Sedang",
             "89.99": "Rendah",
+            "114.995": "Istimewa",
+            "114.994": "Istimewa",
+            "109.999": "Tinggi",
+            "99.999": "Sedang",
+            "89.999": "Rendah",
         }
         for value, expected in cases.items():
             with self.subTest(value=value):
@@ -545,10 +550,10 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
             kinerja_common._calculate_nkp_perhitungan(None, Decimal("120"))
         )
 
-    def test_nkp_perhitungan_status_uses_displayed_two_decimal_score(self) -> None:
+    def test_nkp_perhitungan_status_uses_raw_score_thresholds(self) -> None:
         self.assertEqual(
             kinerja_common._get_nkp_perhitungan_status(Decimal("114.998")),
-            "Sangat Istimewa",
+            "Istimewa",
         )
         self.assertEqual(
             kinerja_common._get_nkp_perhitungan_status(Decimal("114.994")),
@@ -556,7 +561,7 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
         )
         self.assertEqual(kinerja_common._get_nkp_perhitungan_status(None), "Tidak tersedia")
 
-    def test_full_import_status_uses_displayed_nkp_perhitungan(self) -> None:
+    def test_full_import_status_uses_raw_nkp_perhitungan(self) -> None:
         kinerja_uploads.replace_full_upload(
             self.session,
             full_csv(nkp_awal="114.51", nko="119.39"),
@@ -567,7 +572,17 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
 
         record = self.get_record(NIP, "Q3-2026")
         self.assertEqual(record.nkp_perhitungan, Decimal("114.9980000000"))
-        self.assertEqual(record.status_nkp_perhitungan, "Sangat Istimewa")
+        self.assertEqual(record.status_nkp_perhitungan, "Istimewa")
+
+    def test_score_display_truncates_without_crossing_status_band(self) -> None:
+        self.assertEqual(
+            kinerja_common._format_score_decimal(Decimal("114.995")),
+            114.99,
+        )
+        self.assertEqual(
+            kinerja_common.get_status(Decimal("114.995")),
+            "Istimewa",
+        )
 
     def test_full_import_rejects_duplicate_nips_without_replacing_data(self) -> None:
         self.import_active_dataset()
@@ -854,7 +869,7 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                 (1, "123456789012345679"),
             )
             self.assertEqual(boundary_record.formula_used, "90:10")
-            self.assertEqual(boundary_record.status_nkp_perhitungan, "Sangat Istimewa")
+            self.assertEqual(boundary_record.status_nkp_perhitungan, "Istimewa")
             migrated_dataset = session.get(PerformanceKinerjaDataset, 1)
             self.assertEqual(migrated_dataset.period, "Q3-2026")
             self.assertEqual(migrated_dataset.revision, 1)
@@ -872,7 +887,7 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
                 PerformanceKinerjaRecord,
                 (1, "123456789012345679"),
             )
-            self.assertEqual(boundary_record.status_nkp_perhitungan, "Sangat Istimewa")
+            self.assertEqual(boundary_record.status_nkp_perhitungan, "Istimewa")
 
     def test_formula_migration_applies_special_eselon_defaults(self) -> None:
         legacy_engine = create_engine("sqlite:///:memory:")
@@ -1228,7 +1243,7 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
         self.assertTrue(result["changed"])
         self.assertEqual(record.nilai_koreksi, Decimal("2.75"))
         self.assertEqual(record.nkp_akhir, expected_score)
-        self.assertEqual(result["nkp_akhir"], kinerja_common._format_decimal(expected_score))
+        self.assertEqual(result["nkp_akhir"], kinerja_common._format_score_decimal(expected_score))
         self.assertEqual(log.period, "Q3-2026")
         self.assertEqual(log.nip, NIP)
         self.assertEqual(log.employee_name, "Pegawai Contoh")
@@ -1932,6 +1947,97 @@ class PerformanceKinerjaServiceTests(unittest.TestCase):
         self.assertEqual(dashboard["unit_eselon_iii_options"], ["Subunit A", "Subunit B"])
         self.assertEqual(dashboard["unit_eselon_iv_options"], ["Seksi A", "Seksi B"])
         self.assertEqual(dashboard["eselon_options"], ["III", "IV"])
+
+    def test_dashboard_supports_multiple_unit_eselon_and_sangat_istimewa_chart(self) -> None:
+        self.session.add(
+            PerformanceKinerjaDataset(
+                period="Q3-2026",
+                row_count=4,
+                uploaded_by_user="admin",
+                uploaded_by_name="Admin",
+            )
+        )
+        self.session.add_all(
+            [
+                PerformanceKinerjaRecord(
+                    dataset_id=1,
+                    nip="123456789012345678",
+                    nama="Pegawai A1",
+                    unit_eselon_ii="Unit A",
+                    unit_eselon_iii="Subunit A",
+                    unit_eselon_iv="Seksi A",
+                    eselon="III",
+                    npk=Decimal("120"),
+                    status_nkp_perhitungan="Istimewa",
+                    nkp_akhir=Decimal("116"),
+                ),
+                PerformanceKinerjaRecord(
+                    dataset_id=1,
+                    nip="123456789012345679",
+                    nama="Pegawai A2",
+                    unit_eselon_ii="Unit A",
+                    unit_eselon_iii="Subunit A",
+                    unit_eselon_iv="Seksi A",
+                    eselon="IV",
+                    npk=Decimal("110"),
+                    status_nkp_perhitungan="Sangat Istimewa",
+                    nkp_akhir=Decimal("105"),
+                ),
+                PerformanceKinerjaRecord(
+                    dataset_id=1,
+                    nip="123456789012345680",
+                    nama="Pegawai B1",
+                    unit_eselon_ii="Unit B",
+                    unit_eselon_iii="Subunit B",
+                    unit_eselon_iv="Seksi B",
+                    eselon="III",
+                    npk=Decimal("120"),
+                    status_nkp_perhitungan="Sangat Istimewa",
+                    nkp_akhir=Decimal("117"),
+                ),
+                PerformanceKinerjaRecord(
+                    dataset_id=1,
+                    nip="123456789012345681",
+                    nama="Pegawai C1",
+                    unit_eselon_ii="Unit C",
+                    unit_eselon_iii="Subunit C",
+                    unit_eselon_iv="Seksi C",
+                    eselon="Pelaksana",
+                    nkp_akhir=Decimal("118"),
+                ),
+            ]
+        )
+        self.session.commit()
+
+        with patch.object(kinerja_uploads, "_lookup_employee_records", return_value={}):
+            dashboard = kinerja_dashboard.get_dashboard(
+                self.session,
+                [],
+                ["III", "IV"],
+                "Q3-2026",
+                unit_eselon=["III", "IV"],
+            )
+
+        self.assertEqual([unit["label"] for unit in dashboard["units"]], ["Unit A", "Unit B"])
+        self.assertEqual(dashboard["overview"]["npk_maksimal_count"], 2)
+        self.assertEqual(dashboard["overview"]["npk_maksimal_percentage"], 66.67)
+        self.assertEqual(
+            [
+                (
+                    item["label"],
+                    item["sangat_istimewa_count"],
+                    item["employee_count"],
+                    item["sangat_istimewa_percentage"],
+                    item["nkp_perhitungan_sangat_istimewa_count"],
+                    item["nkp_perhitungan_sangat_istimewa_percentage"],
+                )
+                for item in dashboard["overview_unit_sangat_istimewa"]
+            ],
+            [
+                ("Unit B", 1, 1, 100.0, 1, 100.0),
+                ("Unit A", 1, 2, 50.0, 1, 50.0),
+            ],
+        )
 
     def test_dashboard_applies_overview_filters_and_expands_unit_metrics(self) -> None:
         self.import_active_dataset()
@@ -2810,6 +2916,84 @@ class PerformanceKinerjaAuthorizationTests(unittest.TestCase):
         self.assertEqual(
             {entry["action"] for entry in audit_response.json()["records"]},
             {"created", "updated", "formula_reset"},
+        )
+
+    def test_resync_calculated_fields_recomputes_after_direct_sql_update_and_preserves_formula(self) -> None:
+        Base.metadata.create_all(
+            self.menu_engine,
+            tables=[
+                PerformanceKinerjaDataset.__table__,
+                PerformanceKinerjaRecord.__table__,
+                PerformanceKinerjaRecordAudit.__table__,
+            ],
+        )
+        with Session(self.menu_engine) as session:
+            session.add(
+                PerformanceKinerjaDataset(
+                    period="Q3-2026",
+                    row_count=0,
+                    uploaded_by_user="admin",
+                    uploaded_by_name="Admin",
+                )
+            )
+            session.commit()
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            user="editor",
+            name="Editor",
+            auth_level=2,
+        )
+        request = {
+            "period": "Q3-2026",
+            "source_mode": "manual",
+            "nip": NIP,
+            "nama": "Pegawai Contoh",
+            "nkp_awal": 100,
+            "nko": 120,
+            "formula_used": "50:50",
+        }
+        try:
+            client = TestClient(app)
+            create_response = client.post("/performance/records", json=request)
+            self.assertEqual(create_response.status_code, 200, create_response.text)
+
+            # Simulate direct SQL update on nilai_koreksi without touching calculated columns
+            from sqlalchemy import text as sql_text
+            with Session(self.menu_engine) as db:
+                db.execute(
+                    sql_text(
+                        "UPDATE performance_kinerja_records "
+                        "SET nilai_koreksi = 10 "
+                        "WHERE nip = :nip"
+                    ),
+                    {"nip": NIP},
+                )
+                db.commit()
+
+            resync_response = client.post(
+                "/performance/datasets/Q3-2026/resync-calculated",
+            )
+            audit_response = client.get(
+                f"/performance/records/{NIP}/audit",
+                params={"period": "Q3-2026"},
+            )
+            records_response = client.get(
+                "/performance/records",
+                params={"period": "Q3-2026", "search": NIP},
+            )
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+
+        self.assertEqual(resync_response.status_code, 200, resync_response.text)
+        self.assertEqual(resync_response.json()["changed_count"], 1)
+        self.assertEqual(records_response.status_code, 200)
+        row = records_response.json()["records"][0]
+        # Formula 50:50 is preserved; adjusted NKP Awal = 100 + 10 = 110 -> 0.5*110 + 0.5*120 = 115.00
+        self.assertEqual(row["formula_used"], "50:50")
+        self.assertEqual(row["nkp_akhir"], 115.0)
+        self.assertEqual(row["status"], "Sangat Istimewa")
+        self.assertIn(
+            "resync_calculated",
+            {entry["action"] for entry in audit_response.json()["records"]},
         )
 
     def test_regular_user_cannot_edit_corrections_or_read_the_edit_log(self) -> None:

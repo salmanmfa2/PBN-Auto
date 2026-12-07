@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.api.menu_access import require_menu_access
@@ -10,6 +10,8 @@ from app.schemas.pbn_dashboard import (
     PbnDashboardResponse,
     PbnDashboardRetirementPeopleResponse,
     PbnDashboardRotationPeopleResponse,
+    PbnDownloadColumnsResponse,
+    PbnDownloadRequest,
 )
 from app.services.pbn_dashboard_service import (
     build_pbnopen_dashboard,
@@ -17,6 +19,10 @@ from app.services.pbn_dashboard_service import (
     get_pbnopen_dashboard_people,
     get_pbnopen_retirement_people,
     get_pbnopen_rotation_people,
+)
+from app.services.pbn_download_service import (
+    export_pbnopen_dataset,
+    get_download_columns,
 )
 
 
@@ -106,3 +112,34 @@ def get_pbnopen_abk_map_endpoint(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post(
+    "/insights/pbn/database/download/columns",
+    response_model=PbnDownloadColumnsResponse,
+)
+def get_pbnopen_download_columns_endpoint(filters: PbnDashboardFilters):
+    try:
+        return get_download_columns(filters)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/insights/pbn/database/download")
+def download_pbnopen_dataset_endpoint(
+    request: PbnDownloadRequest,
+    db: Session = Depends(get_history_db),
+):
+    try:
+        content, media_type, filename = export_pbnopen_dataset(request, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

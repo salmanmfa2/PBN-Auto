@@ -90,6 +90,8 @@ export function AbkMapPanel({
   const [horizon, setHorizon] = useState<HorizonMode>(initialPrefs.horizon ?? 'current');
   const [viewportKey, setViewportKey] = useState(initialPrefs.viewportKey ?? 'all');
   const [kelasFilter, setKelasFilter] = useState(initialPrefs.kelasFilter ?? 'all');
+  const [showInactive, setShowInactive] = useState(false);
+  const [togglingUnitId, setTogglingUnitId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
   const [hoveredUnitId, setHoveredUnitId] = useState<number | null>(null);
@@ -252,6 +254,7 @@ export function AbkMapPanel({
     if (!data) return [];
     const q = search.trim().toLowerCase();
     const list = data.units.filter((u) => {
+      if (!showInactive && u.is_active === false) return false;
       if (kelasFilter !== 'all') {
         const tipe = (u.kelas || u.unit_type || '').trim();
         if (tipe !== kelasFilter) return false;
@@ -268,7 +271,7 @@ export function AbkMapPanel({
       if (mb.pct === null) return -1;
       return ma.pct - mb.pct;
     });
-  }, [data, kelasFilter, search, mode, horizon]);
+  }, [data, showInactive, kelasFilter, search, mode, horizon]);
 
   // Project unit coordinates and spiderfy co-located units (e.g. Kanwil + KPPN in same compound)
   const projectedMarkers = useMemo(() => {
@@ -313,10 +316,15 @@ export function AbkMapPanel({
     [projectedMarkers],
   );
 
+  const activeFilteredUnits = useMemo(
+    () => filteredUnits.filter((unit) => unit.is_active !== false),
+    [filteredUnits],
+  );
+
   // Province fulfillment lookup for subtle choropleth shading
   const provinceStatusMap = useMemo(() => {
     const byProv = new Map<string, { bez: number; std: number }>();
-    for (const unit of filteredUnits) {
+    for (const unit of activeFilteredUnits) {
       if (!unit.provinsi) continue;
       const key = unit.provinsi.trim().toLowerCase();
       const m = computeMetric(unit, mode, horizon);
@@ -331,11 +339,11 @@ export function AbkMapPanel({
       if (v.std > 0) pctMap.set(k, Math.round((v.bez * 1000) / v.std) / 10);
     }
     return pctMap;
-  }, [filteredUnits, mode, horizon]);
+  }, [activeFilteredUnits, mode, horizon]);
 
   const statusCounts = useMemo(() => {
     const counts = { under: 0, ideal: 0, over: 0, unset: 0 };
-    for (const unit of filteredUnits) {
+    for (const unit of activeFilteredUnits) {
       const { pct } = computeMetric(unit, mode, horizon);
       if (pct === null) counts.unset += 1;
       else if (pct < 75) counts.under += 1;
@@ -343,7 +351,7 @@ export function AbkMapPanel({
       else counts.over += 1;
     }
     return counts;
-  }, [filteredUnits, mode, horizon]);
+  }, [activeFilteredUnits, mode, horizon]);
 
   const selectedUnit = useMemo(
     () => data?.units.find((u) => u.id === selectedUnitId) ?? null,
@@ -379,6 +387,27 @@ export function AbkMapPanel({
     const pct = mode === 'total' ? s.overall_total_fulfillment_pct : s.overall_staff_fulfillment_pct;
     return { bez, std, pct };
   }, [data, mode]);
+
+  const inactiveCount = useMemo(
+    () => (data ? data.units.filter((u) => u.is_active === false).length : 0),
+    [data],
+  );
+
+  const handleToggleUnitActive = useCallback(async (unit: PbnAbkUnitItem) => {
+    const nextActive = unit.is_active === false;
+    setTogglingUnitId(unit.id);
+    setError(null);
+    try {
+      await apiClient.setUnitStandardActive(unit.id, nextActive);
+      const refreshed = await apiClient.getPbnOpenDatabaseAbkMap(filters);
+      setData(refreshed);
+      void writeInsightCache(buildFilterCacheKey('abk-map', filters), refreshed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengubah status aktif unit.');
+    } finally {
+      setTogglingUnitId(null);
+    }
+  }, [filters]);
 
   const invScale = 1 / Math.sqrt(transform.k);
 
@@ -633,8 +662,9 @@ export function AbkMapPanel({
 
                 {/* Unit Markers */}
                 {projectedMarkers.map(({ unit, x, y }) => {
+                  const isUnitActive = unit.is_active !== false;
                   const metric = computeMetric(unit, mode, horizon);
-                  const fill = getStatusColor(metric.pct);
+                  const fill = isUnitActive ? getStatusColor(metric.pct) : '#475569';
                   const isSelected = unit.id === selectedUnitId;
                   const isHovered = unit.id === hoveredUnitId;
                   const isKanwil = unit.unit_type === 'Kantor Wilayah';
@@ -685,12 +715,17 @@ export function AbkMapPanel({
                 <p className="font-bold text-slate-100">
                   {selectedUnit.kode_unit ? `[${selectedUnit.kode_unit}] ` : ''}
                   {selectedUnit.unit_name}
+                  {selectedUnit.is_active === false && (
+                    <span className="ml-2 rounded-full border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                      Nonaktif
+                    </span>
+                  )}
                 </p>
                 <p className="text-[11px] text-slate-300">
                   {selectedUnit.unit_type ?? 'Unit'} {selectedUnit.kelas ? `(${selectedUnit.kelas})` : ''} · {selectedUnit.provinsi ?? '—'}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-4 font-mono text-[11px]">
+              <div className="flex flex-wrap items-center gap-4 font-mono text-[11px]">
                 <div>
                   <span className="text-slate-400">Total: </span>
                   <strong className="text-slate-100">
@@ -715,6 +750,24 @@ export function AbkMapPanel({
                     {mode === 'total' ? selectedUnit.retiring_1y_total : selectedUnit.retiring_1y_staff}
                   </strong>
                 </div>
+                {canManageStandards && (
+                  <button
+                    type="button"
+                    disabled={togglingUnitId === selectedUnit.id}
+                    onClick={() => void handleToggleUnitActive(selectedUnit)}
+                    className={`rounded-lg border px-2.5 py-1 font-sans text-[11px] font-semibold transition disabled:opacity-50 ${
+                      selectedUnit.is_active === false
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                        : 'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                    }`}
+                  >
+                    {togglingUnitId === selectedUnit.id
+                      ? 'Menyimpan…'
+                      : selectedUnit.is_active === false
+                        ? 'Aktifkan Unit'
+                        : 'Nonaktifkan Unit'}
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -726,7 +779,7 @@ export function AbkMapPanel({
 
         {/* Unit Fulfillment List */}
         <div className="flex max-h-[450px] flex-col rounded-xl border border-slate-800 bg-slate-950/50">
-          <div className="border-b border-slate-800 p-3">
+          <div className="space-y-2 border-b border-slate-800 p-3">
             <input
               type="search"
               value={search}
@@ -734,11 +787,21 @@ export function AbkMapPanel({
               placeholder="Cari unit, kode, provinsi…"
               className="input w-full py-1.5 text-xs"
             />
+            <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] text-slate-300">
+              <span>Tampilkan unit nonaktif ({inactiveCount})</span>
+              <input
+                type="checkbox"
+                checked={showInactive}
+                onChange={(e) => setShowInactive(e.target.checked)}
+                className="accent-sky-400"
+              />
+            </label>
           </div>
           <div className="min-h-0 flex-1 overflow-auto divide-y divide-slate-800/60">
             {filteredUnits.map((unit) => {
+              const isUnitActive = unit.is_active !== false;
               const m = computeMetric(unit, mode, horizon);
-              const color = getStatusColor(m.pct);
+              const color = isUnitActive ? getStatusColor(m.pct) : '#64748b';
               const isSelected = unit.id === selectedUnitId;
               return (
                 <button
@@ -747,14 +810,19 @@ export function AbkMapPanel({
                   onClick={() => setSelectedUnitId(unit.id)}
                   className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition hover:bg-slate-800/50 ${
                     isSelected ? 'bg-sky-500/15' : ''
-                  }`}
+                  } ${!isUnitActive ? 'opacity-65' : ''}`}
                 >
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-slate-100" title={unit.unit_name}>
                       {unit.unit_name}
+                      {!isUnitActive && (
+                        <span className="ml-1.5 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+                          Nonaktif
+                        </span>
+                      )}
                     </p>
                     <p className="truncate text-[11px] text-slate-400">
-                      {unit.kode_unit ?? '—'} · {unit.provinsi ?? '—'} · {getStatusLabel(m.pct)}
+                      {unit.kode_unit ?? '—'} · {unit.provinsi ?? '—'} · {isUnitActive ? getStatusLabel(m.pct) : 'Nonaktif'}
                     </p>
                   </div>
                   <div className="shrink-0 text-right font-mono">

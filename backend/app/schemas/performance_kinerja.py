@@ -114,6 +114,8 @@ class PerformanceMetricComparison(BaseModel):
 class PerformanceAnalysisGroup(BaseModel):
     label: str
     employee_count: int
+    npk_maksimal_count: int = 0
+    npk_maksimal_percentage: float = 0.0
     hukdis_count: int
     dampak_pelanggaran_count: int
     dampak_perilaku_count: int
@@ -169,6 +171,18 @@ class PerformanceUnitSummary(PerformanceUnitMetrics):
     children: list[PerformanceUnitEselonIIISummary]
 
 
+class PerformanceOverviewUnitSangatIstimewa(BaseModel):
+    label: str
+    employee_count: int
+    sangat_istimewa_count: int
+    sangat_istimewa_percentage: float
+    nkp_perhitungan_sangat_istimewa_count: int = 0
+    nkp_perhitungan_sangat_istimewa_percentage: float = 0.0
+    previous_employee_count: int | None = None
+    previous_sangat_istimewa_count: int | None = None
+    previous_sangat_istimewa_percentage: float | None = None
+
+
 class PerformanceDashboardResponse(BaseModel):
     dataset: PerformanceDatasetStatus | None
     previous_period: str | None
@@ -182,6 +196,9 @@ class PerformanceDashboardResponse(BaseModel):
     overview: PerformanceAnalysisGroup
     overview_previous: PerformanceAnalysisGroup | None
     overview_comparison: dict[str, PerformanceMetricComparison]
+    overview_unit_sangat_istimewa: list[PerformanceOverviewUnitSangatIstimewa] = Field(
+        default_factory=list
+    )
     units: list[PerformanceUnitSummary]
 
 
@@ -280,7 +297,7 @@ class PerformanceKinerjaRecordAuditRead(BaseModel):
     period: str
     nip: str
     old_nip: str | None
-    action: Literal["created", "updated", "formula_reset"]
+    action: Literal["created", "updated", "formula_reset", "resync_calculated"]
     changes: dict[str, dict[str, Any]]
     changed_by_user: str
     changed_by_name: str

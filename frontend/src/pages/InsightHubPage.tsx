@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UnitStandardsTab } from '../components/admin/UnitStandardsTab';
 import { AbkMapPanel } from '../components/insight/AbkMapPanel';
+import { DownloadDataPanel } from '../components/insight/DownloadDataPanel';
 import { CHART_PALETTE } from '../components/insight/chartConstants';
 import {
   DonutDistributionChart,
@@ -19,7 +20,7 @@ interface InsightHubPageProps {
   source?: 'dataset' | 'database';
 }
 
-type InsightHubTab = 'overview' | 'retirement' | 'standardization';
+type InsightHubTab = 'overview' | 'retirement' | 'standardization' | 'download';
 
 /**
  * Insight Hub page: supports both live database (`source="database"`)
@@ -217,6 +218,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   ['overview', 'Overview'],
                   ['retirement', 'Proyeksi Pensiun'],
                   ['standardization', 'Standardisasi Unit'],
+                  ['download', 'Download Data'],
                 ] as Array<[InsightHubTab, string]>).map(([tab, label]) => (
                   <button
                     key={tab}
@@ -647,6 +649,10 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                     canManageStandards={canManageStandards}
                     onOpenStandards={() => setShowStandardModal(true)}
                   />
+                )}
+
+                {isDatabaseSource && activeTab === 'download' && (
+                  <DownloadDataPanel filters={activeFilters} />
                 )}
               </div>
             </div>

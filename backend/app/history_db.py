@@ -278,16 +278,12 @@ def _migrate_performance_schema(database_engine: Engine | None = None) -> None:
         ),
         else_=nkp_awal * Decimal("0.90") + nko * Decimal("0.10"),
     )
-    displayed_nkp_perhitungan = func.round(
-        record_table.c.nkp_perhitungan,
-        2,
-    )
     status_nkp_perhitungan = case(
         (record_table.c.nkp_perhitungan.is_(None), "Tidak tersedia"),
-        (displayed_nkp_perhitungan >= Decimal("115"), "Sangat Istimewa"),
-        (displayed_nkp_perhitungan >= Decimal("110"), "Istimewa"),
-        (displayed_nkp_perhitungan >= Decimal("100"), "Tinggi"),
-        (displayed_nkp_perhitungan >= Decimal("90"), "Sedang"),
+        (record_table.c.nkp_perhitungan >= Decimal("115"), "Sangat Istimewa"),
+        (record_table.c.nkp_perhitungan >= Decimal("110"), "Istimewa"),
+        (record_table.c.nkp_perhitungan >= Decimal("100"), "Tinggi"),
+        (record_table.c.nkp_perhitungan >= Decimal("90"), "Sedang"),
         else_="Rendah",
     )
     with database_engine.begin() as connection:
@@ -673,3 +669,34 @@ def init_history_db() -> None:
                     "ADD COLUMN high_security_encryption BOOLEAN NOT NULL DEFAULT FALSE"
                 )
             )
+
+    if inspect(engine).has_table("ref_abk_unit"):
+        abk_columns = {
+            column["name"]
+            for column in inspect(engine).get_columns("ref_abk_unit")
+        }
+        if "is_active" not in abk_columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "ALTER TABLE ref_abk_unit "
+                        "ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE"
+                    )
+                )
+
+    try:
+        if inspect(engine).has_table("ref_unit_kerja", schema="pbncleaner"):
+            ref_unit_columns = {
+                column["name"]
+                for column in inspect(engine).get_columns("ref_unit_kerja", schema="pbncleaner")
+            }
+            if "is_active" not in ref_unit_columns:
+                with engine.begin() as connection:
+                    connection.execute(
+                        text(
+                            "ALTER TABLE pbncleaner.ref_unit_kerja "
+                            "ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE"
+                        )
+                    )
+    except SQLAlchemyError:
+        pass

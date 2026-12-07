@@ -428,10 +428,12 @@ def update_record(
     }
 
 
-def restore_period_formulas(
+def _recalculate_period_records(
     db: Session,
     period: str,
     *,
+    reset_formulas: bool,
+    action: str,
     changed_by_user: str,
     changed_by_name: str,
 ) -> dict[str, Any]:
@@ -454,14 +456,17 @@ def restore_period_formulas(
     try:
         for record in records:
             old_values = _record_data(record)
-            formula_used = _default_formula_used(
-                record.nkp_awal,
-                record.nko,
-                record.nilai_hukuman_disiplin,
-                record.nilai_dampak_pelanggaran_disiplin,
-                record.nilai_koreksi,
-                record.eselon,
-            )
+            if reset_formulas or not record.formula_used:
+                formula_used = _default_formula_used(
+                    record.nkp_awal,
+                    record.nko,
+                    record.nilai_hukuman_disiplin,
+                    record.nilai_dampak_pelanggaran_disiplin,
+                    record.nilai_koreksi,
+                    record.eselon,
+                )
+            else:
+                formula_used = record.formula_used
             record.formula_used = formula_used
             record.nkp_perhitungan = _calculate_nkp_perhitungan(
                 record.nkp_awal,
@@ -487,26 +492,60 @@ def restore_period_formulas(
                 db,
                 dataset=dataset,
                 nip=record.nip,
-                action="formula_reset",
+                action=action,
                 old_values=old_values,
                 new_values=new_values,
                 changed_by_user=changed_by_user,
                 changed_by_name=changed_by_name,
             )
-        if changed_count:
+        if changed_count or not reset_formulas:
             dataset.revision = (dataset.revision or 0) + 1
         db.commit()
     except SQLAlchemyError:
         db.rollback()
         raise
 
-    if changed_count:
+    if changed_count or not reset_formulas:
         invalidate_period_dashboard_cache(normalized_period)
     return {
         "period": normalized_period,
         "record_count": len(records),
         "changed_count": changed_count,
     }
+
+
+def restore_period_formulas(
+    db: Session,
+    period: str,
+    *,
+    changed_by_user: str,
+    changed_by_name: str,
+) -> dict[str, Any]:
+    return _recalculate_period_records(
+        db,
+        period,
+        reset_formulas=True,
+        action="formula_reset",
+        changed_by_user=changed_by_user,
+        changed_by_name=changed_by_name,
+    )
+
+
+def resync_period_calculated_fields(
+    db: Session,
+    period: str,
+    *,
+    changed_by_user: str,
+    changed_by_name: str,
+) -> dict[str, Any]:
+    return _recalculate_period_records(
+        db,
+        period,
+        reset_formulas=False,
+        action="resync_calculated",
+        changed_by_user=changed_by_user,
+        changed_by_name=changed_by_name,
+    )
 
 
 def get_record_audit_log(

@@ -9,6 +9,7 @@ from .common import (
     RECORD_FILTER_OPTION_FIELDS,
     UNIDENTIFIED,
     _format_decimal,
+    _format_score_decimal,
     get_status,
 )
 
@@ -96,7 +97,7 @@ def _performance_record_data(
         "nhk_kalibrasi": _format_decimal(record.nhk_kalibrasi),
         "npk_kalibrasi": _format_decimal(record.npk_kalibrasi),
         "nkp_awal": _format_decimal(record.nkp_awal),
-        "nkp_perhitungan": _format_decimal(record.nkp_perhitungan),
+        "nkp_perhitungan": _format_score_decimal(record.nkp_perhitungan),
         "status_nkp_perhitungan": record.status_nkp_perhitungan,
         "formula_used": record.formula_used,
         "rating_hasil_kerja_awal": record.rating_hasil_kerja_awal,
@@ -109,7 +110,7 @@ def _performance_record_data(
         "nilai_dampak_perilaku": _format_decimal(record.nilai_dampak_perilaku),
         "nilai_koreksi": _format_decimal(record.nilai_koreksi),
         "nko": _format_decimal(record.nko),
-        "nkp_akhir": _format_decimal(record.nkp_akhir),
+        "nkp_akhir": _format_score_decimal(record.nkp_akhir),
         "rating_hasil_kerja": record.rating_hasil_kerja,
         "rating_perilaku_kerja": record.rating_perilaku_kerja,
         "predikat_kinerja": record.predikat_kinerja,

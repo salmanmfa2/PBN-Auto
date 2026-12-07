@@ -3,7 +3,7 @@ Developer Guide
 This file helps new contributors (especially juniors) understand where to make changes, how the project is organized, and common development tasks.
 
 **Release scope**
-- The current web update is **1.7.0**. See [web update notes 1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [web update notes 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [web update notes 1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [web update notes 1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [planned web update 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [web update notes 1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [web update notes 1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [web update notes 1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), and [desktop update notes](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
+- The current web update is **1.7.1**. See [web update notes 1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md), [web update notes 1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [web update notes 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [web update notes 1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [web update notes 1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [planned web update 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [web update notes 1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [web update notes 1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [web update notes 1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), and [desktop update notes](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
 - Desktop main navigation is limited to PBN Analytics and Insight Hub and has no login system. The additional web menus and account workflow are web-only.
 - Generate ND Undangan Pelantikan is available to signed-in web users; its all-sheets workflow is the primary route, and document downloads can be selected by unit and modality. Analisis Kinerja DJPb is publicly readable, including Guest mode; Super Admins and the reserved God User can upload or adjust data. It retains multiple quarters, with per-quarter replacement and prior-quarter comparisons. Bahan Pendukung MPK is implemented as a versioned OneDrive-link library in web version **1.6.0**; Simulasi Mutasi remains a web placeholder.
 
@@ -34,9 +34,10 @@ This file helps new contributors (especially juniors) understand where to make c
 
 **Repository layout (important files)**
 - `backend/` — FastAPI app
-  - `app/api/unit_standards.py` — Admin endpoints for `ref_abk_unit` (`total_standard`, `staff_standard` for `eselon_id` 5,7,8,9,10), Excel template/import, and location sync from `backend/data-source/Referensi_lokasi.xlsx`.
-  - `app/services/unit_standard_service.py` — Seeding and CRUD/import logic for `ref_abk_unit`.
-  - `frontend/src/components/insight/AbkMapPanel.tsx` & `WorkforceOutlook.tsx` — 38-province TopoJSON (`frontend/public/maps/indonesia-38-provinces.topo.json`) ABK standardization map (`<75%` red, `75–125%` yellow, `>125%` green), retirement forecast, and rotation evaluation UI.
+  - `app/api/unit_standards.py` — Admin endpoints for `ref_abk_unit` (`total_standard`, `staff_standard` for `eselon_id` 5,7,8,9,10, and `is_active` toggle synced to `ref_unit_kerja`), Excel template/import, and location sync from `backend/data-source/Referensi_lokasi.xlsx`.
+  - `app/services/unit_standard_service.py` — Seeding, CRUD/import, and `is_active` synchronization logic for `ref_abk_unit` and `ref_unit_kerja`.
+  - `app/services/pbn_download_service.py` — Insight Hub Download Data catalog & `.xlsx`/`.csv` export with optional `ref_abk_unit` location/ABK and `ref_*` foreign-key enrichment.
+  - `frontend/src/components/insight/AbkMapPanel.tsx`, `DownloadDataPanel.tsx` & `WorkforceOutlook.tsx` — 38-province TopoJSON (`frontend/public/maps/indonesia-38-provinces.topo.json`) ABK standardization map (`<75%` red, `75–125%` yellow, `>125%` green, active/inactive unit toggle), dataset download panel, retirement forecast, and rotation evaluation UI.
   - `frontend/src/services/insightCache.ts` — IndexedDB + `localStorage` caching for the database-backed Insight Hub dashboard, ABK map, TopoJSON, and map preferences (paired with 5-minute TTL caching in `pbn_dashboard_repository.py`).
   - `main.py` — app entrypoint and router registration.
   - `run_server.py` — Uvicorn launcher with dynamic port detection (finds free port starting from 8000).
@@ -58,7 +59,7 @@ This file helps new contributors (especially juniors) understand where to make c
   - `app/services/dataset_service.py` — core DataFrame logic. Routes to programmatic cleaners or parses legacy text rule files.
   - `app/repositories/pbn_dashboard_repository.py` — isolates reads from the shared employee-source table.
   - `app/services/pbn_dashboard_service.py` — validates cleaned dashboard columns, applies filters, and calculates employee totals and chart distributions using the repository.
-  - Insight Hub reuses the same dashboard service calculations and response schemas; it reads `pbncleaner.fetch_pbnopen` from the configured SQLAlchemy engine and provides Overview, Proyeksi Pensiun, and Standardisasi Unit tabs.
+  - Insight Hub reuses the same dashboard service calculations and response schemas; it reads `pbncleaner.fetch_pbnopen` (joined with `ref_eselon`, `ref_abk_unit`, and optional `ref_*` tables) and provides Overview, Proyeksi Pensiun, Standardisasi Unit, and Download Data tabs.
   - `app/services/kinerja/` — performance workflows split across shared calculations, uploads, corrections, dashboard/cache, record data, queries, and exports. Keep `__init__.py` lightweight; API/auth callers import the specific modules they use.
   - `app/models/performance_kinerja.py` and `app/schemas/performance_kinerja.py` — persisted performance data models and API types.
   - `app/services/pbnopen_import_service.py` — allowlisted source replacement, key-preserving reference-table maintenance, and NIP-based employee synchronization, with preview and transactional apply paths.
@@ -82,7 +83,9 @@ This file helps new contributors (especially juniors) understand where to make c
   - `sql/001_create_cleaning_history.sql` — MySQL bootstrap script for database and table.
   - `sql/002_create_plt_plh_monitoring.sql` — Plt./Plh. monitoring schema, including the optional NIP snapshot.
   - `sql/005_create_pelantikan_agendas.sql` — Pelantikan agenda and participant snapshot schema.
-  - `sql/006_create_user_feedback.sql` — persistent feedback submissions and submitter reference.
+  - `sql/006_create_performance_kinerja.sql` — Performance Kinerja datasets, records, insights, and edit logs schema.
+  - `sql/007_create_user_feedback.sql` — persistent feedback submissions and submitter reference.
+  - `sql/008_add_unit_is_active.sql` — adds `is_active` flag to `ref_unit_kerja` and `ref_abk_unit`.
 
 - `frontend/` — React + Vite app with React Router
   - `src/pages/` — page components for each route:
