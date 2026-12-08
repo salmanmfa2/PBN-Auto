@@ -39,6 +39,25 @@ from .common import (
 
 MAX_NPK = Decimal("120")
 
+# Quarter-to-quarter uploads can use either the long or the short Kanwil name
+# (e.g. Q2 "Kanwil DJPb Prov. Sumatera Utara" vs Q3 "Kantor Wilayah Direktorat
+# Jenderal Perbendaharaan Provinsi Sumatera Utara"). Comparisons must match on
+# a canonical label, otherwise every renamed Kanwil shows an empty previous
+# period.
+KANWIL_LONG_PREFIX = "Kantor Wilayah Direktorat Jenderal Perbendaharaan Provinsi "
+KANWIL_SHORT_PREFIX = "Kanwil DJPb Prov. "
+
+
+def _canonical_unit_label(value: str | None) -> str:
+    label = (value or "").strip()
+    if label.startswith(KANWIL_LONG_PREFIX):
+        return f"{KANWIL_SHORT_PREFIX}{label[len(KANWIL_LONG_PREFIX):].strip()}"
+    return label
+
+
+def _unit_match_key(value: str | None) -> str:
+    return _canonical_unit_label(value).casefold()
+
 def _status(nkp_akhir: Decimal | None) -> str:
     return get_status(nkp_akhir)
 
@@ -367,7 +386,7 @@ def _units_with_comparisons(
     previous_units: list[dict[str, Any]] | None,
 ) -> list[dict[str, Any]]:
     previous_by_label = {
-        unit["label"]: unit
+        _unit_match_key(unit["label"]): unit
         for unit in previous_units or []
     }
 
@@ -376,20 +395,20 @@ def _units_with_comparisons(
         previous: dict[str, Any] | None,
     ) -> dict[str, Any]:
         previous_children = {
-            child["label"]: child
+            _unit_match_key(child["label"]): child
             for child in (previous or {}).get("children", [])
         }
         return {
             **unit,
             "comparison": _unit_comparison_values(unit, previous),
             "children": [
-                add_comparison(child, previous_children.get(child["label"]))
+                add_comparison(child, previous_children.get(_unit_match_key(child["label"])))
                 for child in unit.get("children", [])
             ],
         }
 
     return [
-        add_comparison(unit, previous_by_label.get(unit["label"]))
+        add_comparison(unit, previous_by_label.get(_unit_match_key(unit["label"])))
         for unit in units
     ]
 
@@ -873,12 +892,15 @@ def _unit_comparison_records(
     unit_eselon_iv: str | None,
     eselons: tuple[str, ...],
 ) -> list[PerformanceKinerjaRecord]:
+    ii_key = _unit_match_key(unit_eselon_ii) if unit_eselon_ii else None
+    iii_key = _unit_match_key(unit_eselon_iii) if unit_eselon_iii else None
+    iv_key = _unit_match_key(unit_eselon_iv) if unit_eselon_iv else None
     return [
         record
         for record, unit, eselon, unit_iii, unit_iv in cache.resolved_records
-        if (unit_eselon_ii is None or unit == unit_eselon_ii)
-        and (unit_eselon_iii is None or unit_iii == unit_eselon_iii)
-        and (unit_eselon_iv is None or unit_iv == unit_eselon_iv)
+        if (ii_key is None or _unit_match_key(unit) == ii_key)
+        and (iii_key is None or _unit_match_key(unit_iii) == iii_key)
+        and (iv_key is None or _unit_match_key(unit_iv) == iv_key)
         and (not eselons or eselon in eselons)
     ]
 
@@ -894,9 +916,10 @@ def get_unit_comparison(
 ) -> dict[str, Any]:
     """Return the previous-quarter comparison for a single unit node.
 
-    The dashboard used to ship the comparison block for every unit (thousands
-    of nodes, tens of megabytes of JSON).  It is now fetched on demand when the
-    user opens the comparison dialog.
+    The comparison follows the dashboard's active Eselon filter so the dialog
+    matches the unit table row; with no filter it reflects the unit's overall
+    totals.  It is computed on demand from the cached dataset, so opening the
+    dialog stays cheap even for the 2,500+ node unit tree.
     """
 
     normalized_ii = _unit_filter_values(unit_eselon_ii)

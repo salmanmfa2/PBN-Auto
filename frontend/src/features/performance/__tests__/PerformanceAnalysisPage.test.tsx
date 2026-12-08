@@ -482,4 +482,55 @@ describe('PerformanceAnalysisPage characterization', () => {
       'Q3-2026',
     );
   });
+
+  it('passes the active Eselon filter to the unit comparison request', async () => {
+    const user = userEvent.setup();
+    mocks.getPerformanceDashboard.mockResolvedValue({
+      ...dashboard,
+      previous_period: 'Q2-2026',
+      units: [makeUnit('Unit A')],
+    });
+    mocks.getPerformanceUnitComparison.mockResolvedValue({
+      label: 'Unit A',
+      period: 'Q3-2026',
+      previous_period: 'Q2-2026',
+      comparison: {},
+    });
+
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Analisis Kinerja DJPb' });
+    await user.click(screen.getByRole('tab', { name: 'Unit Eselon II' }));
+    const eselonSummary = screen.getByText('Semua Eselon').closest('summary');
+    expect(eselonSummary).not.toBeNull();
+    await user.click(eselonSummary!);
+    await user.click(screen.getByRole('checkbox', { name: 'III.A' }));
+
+    await waitFor(() => {
+      expect(mocks.getPerformanceDashboard).toHaveBeenLastCalledWith(
+        [],
+        [],
+        undefined,
+        [],
+        [],
+        ['III.A'],
+      );
+    }, { timeout: 3000 });
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Bandingkan metrik Unit A dengan periode sebelumnya',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.getPerformanceUnitComparison).toHaveBeenCalledWith(
+        'Unit A',
+        undefined,
+        undefined,
+        ['III.A'],
+        'Q3-2026',
+      );
+    });
+  });
 });

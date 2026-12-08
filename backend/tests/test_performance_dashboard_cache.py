@@ -193,6 +193,98 @@ class PerformanceDashboardCacheTests(unittest.TestCase):
         self.assertIsNone(comparison["previous_period"])
         self.assertEqual(comparison["comparison"], {})
 
+    def test_unit_comparison_matches_renamed_kanwil_between_quarters(self) -> None:
+        self.seed_period(
+            "Q2-2026",
+            [
+                (
+                    "123456789012345671",
+                    "90",
+                    "Kanwil DJPb Prov. Sumatera Utara",
+                    "Bagian Umum",
+                )
+            ],
+        )
+        self.seed_period(
+            "Q3-2026",
+            [
+                (
+                    "123456789012345671",
+                    "100",
+                    "Kantor Wilayah Direktorat Jenderal Perbendaharaan Provinsi Sumatera Utara",
+                    "Bagian Umum",
+                )
+            ],
+        )
+
+        comparison = kinerja_dashboard.get_unit_comparison(
+            self.session,
+            "Q3-2026",
+            unit_eselon_ii=(
+                "Kantor Wilayah Direktorat Jenderal Perbendaharaan Provinsi Sumatera Utara"
+            ),
+        )
+
+        self.assertEqual(comparison["previous_period"], "Q2-2026")
+        self.assertEqual(comparison["comparison"]["employee_count"]["current"], 1)
+        self.assertEqual(comparison["comparison"]["employee_count"]["previous"], 1)
+        self.assertEqual(comparison["comparison"]["average_npk"]["current"], 100)
+        self.assertEqual(comparison["comparison"]["average_npk"]["previous"], 90)
+
+    def test_unit_comparison_follows_the_active_eselon_filter(self) -> None:
+        q2_dataset = self.seed_period(
+            "Q2-2026",
+            [
+                ("123456789012345671", "90", "Unit A", "Sub A"),
+                ("123456789012345672", "80", "Unit A", "Sub B"),
+            ],
+        )
+        q3_dataset = self.seed_period(
+            "Q3-2026",
+            [
+                ("123456789012345671", "100", "Unit A", "Sub A"),
+                ("123456789012345672", "90", "Unit A", "Sub B"),
+            ],
+        )
+        second_nip = "123456789012345672"
+        for dataset in (q2_dataset, q3_dataset):
+            record = self.session.scalars(
+                select(PerformanceKinerjaRecord).where(
+                    PerformanceKinerjaRecord.dataset_id == dataset.id,
+                    PerformanceKinerjaRecord.nip == second_nip,
+                )
+            ).one()
+            record.eselon = "IV"
+        self.session.commit()
+
+        overall = kinerja_dashboard.get_unit_comparison(
+            self.session,
+            "Q3-2026",
+            unit_eselon_ii="Unit A",
+        )
+        self.assertEqual(overall["comparison"]["employee_count"]["current"], 2)
+        self.assertEqual(overall["comparison"]["employee_count"]["previous"], 2)
+        self.assertEqual(overall["comparison"]["average_npk"]["current"], 95)
+
+        filtered = kinerja_dashboard.get_unit_comparison(
+            self.session,
+            "Q3-2026",
+            unit_eselon_ii="Unit A",
+            eselon=["III"],
+        )
+        self.assertEqual(filtered["comparison"]["employee_count"]["current"], 1)
+        self.assertEqual(filtered["comparison"]["employee_count"]["previous"], 1)
+        self.assertEqual(filtered["comparison"]["average_npk"]["current"], 100)
+        self.assertEqual(filtered["comparison"]["average_npk"]["previous"], 90)
+
+        with self.assertRaisesRegex(ValueError, "No records"):
+            kinerja_dashboard.get_unit_comparison(
+                self.session,
+                "Q3-2026",
+                unit_eselon_ii="Unit A",
+                eselon=["II"],
+            )
+
     def test_dashboard_reuses_derived_caches(self) -> None:
         self.seed_two_quarters()
 
