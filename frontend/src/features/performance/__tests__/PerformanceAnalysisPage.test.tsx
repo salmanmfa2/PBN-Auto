@@ -533,4 +533,40 @@ describe('PerformanceAnalysisPage characterization', () => {
       );
     });
   });
+
+  it('opens the NPK Maksimal Top 5 / Lowest 5 ranking from the card', async () => {
+    const user = userEvent.setup();
+    mocks.getPerformanceDashboard.mockResolvedValue({
+      ...dashboard,
+      overview_unit_npk_maksimal: [
+        {
+          label: 'Unit A',
+          employee_count: 10,
+          npk_maksimal_count: 5,
+          npk_maksimal_percentage: 50,
+        },
+        {
+          label: 'Unit B',
+          employee_count: 10,
+          npk_maksimal_count: 0,
+          npk_maksimal_percentage: 0,
+        },
+      ],
+    });
+
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Analisis Kinerja DJPb' });
+    const rankingButton = await screen.findByRole('button', {
+      name: 'Tampilkan Top 5 dan Lowest 5 unit berdasarkan NPK Maksimal',
+    });
+    await waitFor(() => expect(rankingButton).toBeEnabled());
+    await user.click(rankingButton);
+
+    const dialog = await screen.findByRole('dialog', {
+      name: /Peringkat NPK Maksimal/,
+    });
+    expect(within(dialog).getAllByText('Unit A').length).toBeGreaterThan(0);
+    expect(within(dialog).getByText('Lowest 5 Unit')).toBeInTheDocument();
+  });
 });

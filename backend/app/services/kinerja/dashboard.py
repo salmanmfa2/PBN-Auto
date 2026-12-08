@@ -381,6 +381,25 @@ def _unit_comparison_values(
         }
     return comparisons
 
+def _cached_overview_npk_maksimal(
+    cache: _PerformanceDashboardCache,
+    filter_key: DashboardFilterKey,
+    filtered_records: list[PerformanceKinerjaRecord],
+) -> list[dict[str, Any]]:
+    with _dashboard_cache_lock:
+        cached = cache.overview_npk_maksimal.get(filter_key)
+        if cached is not None:
+            return cached
+    items = _overview_unit_npk_maksimal(filtered_records)
+    with _dashboard_cache_lock:
+        return remember_derived(
+            cache.overview_npk_maksimal,
+            filter_key,
+            items,
+            MAX_CACHED_DERIVED,
+        )
+
+
 def _units_with_comparisons(
     units: list[dict[str, Any]],
     previous_units: list[dict[str, Any]] | None,
@@ -748,6 +767,41 @@ def _overview_unit_sangat_istimewa(
     return items
 
 
+def _overview_unit_npk_maksimal(
+    records: list[PerformanceKinerjaRecord],
+) -> list[dict[str, Any]]:
+    """Per Eselon II unit share of employees whose NPK is exactly 120."""
+
+    grouped: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for record in records:
+        unit = (record.unit_eselon_ii or "").strip() or UNIDENTIFIED
+        counts = grouped[unit]
+        counts[0] += 1
+        if record.npk is not None and record.npk == MAX_NPK:
+            counts[1] += 1
+
+    items = [
+        {
+            "label": unit,
+            "employee_count": employee_count,
+            "npk_maksimal_count": npk_maksimal_count,
+            "npk_maksimal_percentage": _percentage(
+                npk_maksimal_count,
+                employee_count,
+            ),
+        }
+        for unit, (employee_count, npk_maksimal_count) in grouped.items()
+    ]
+    items.sort(
+        key=lambda item: (
+            -item["npk_maksimal_percentage"],
+            -item["npk_maksimal_count"],
+            item["label"].casefold(),
+        )
+    )
+    return items
+
+
 def _cached_filter_options(
     cache: _PerformanceDashboardCache,
     filter_key: DashboardFilterKey,
@@ -1019,6 +1073,7 @@ def get_dashboard(
             "overview_previous": None,
             "overview_comparison": {},
             "overview_unit_sangat_istimewa": [],
+            "overview_unit_npk_maksimal": [],
             "units": [],
         }
 
@@ -1104,6 +1159,11 @@ def get_dashboard(
             filter_key,
             filtered_records,
             previous_records,
+        ),
+        "overview_unit_npk_maksimal": _cached_overview_npk_maksimal(
+            cache,
+            filter_key,
+            filtered_records,
         ),
         "units": (
             _cached_units_with_comparisons(cache, previous_cache, unit_eselon)

@@ -72,6 +72,10 @@ class _PerformanceDashboardCache:
         tuple[DashboardFilterKey, tuple[Any, ...] | None],
         list[dict[str, Any]],
     ] = field(default_factory=dict)
+    overview_npk_maksimal: dict[
+        DashboardFilterKey,
+        list[dict[str, Any]],
+    ] = field(default_factory=dict)
     units_by_eselon: dict[tuple[str, ...], list[dict[str, Any]]] = field(
         default_factory=dict
     )

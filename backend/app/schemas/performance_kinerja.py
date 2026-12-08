@@ -183,6 +183,13 @@ class PerformanceOverviewUnitSangatIstimewa(BaseModel):
     previous_sangat_istimewa_percentage: float | None = None
 
 
+class PerformanceOverviewUnitNpkMaksimal(BaseModel):
+    label: str
+    employee_count: int
+    npk_maksimal_count: int
+    npk_maksimal_percentage: float
+
+
 class PerformanceDashboardResponse(BaseModel):
     dataset: PerformanceDatasetStatus | None
     previous_period: str | None
@@ -197,6 +204,9 @@ class PerformanceDashboardResponse(BaseModel):
     overview_previous: PerformanceAnalysisGroup | None
     overview_comparison: dict[str, PerformanceMetricComparison]
     overview_unit_sangat_istimewa: list[PerformanceOverviewUnitSangatIstimewa] = Field(
+        default_factory=list
+    )
+    overview_unit_npk_maksimal: list[PerformanceOverviewUnitNpkMaksimal] = Field(
         default_factory=list
     )
     units: list[PerformanceUnitSummary]

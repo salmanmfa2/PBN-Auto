@@ -36,6 +36,7 @@ import { Spinner } from '../../components/Spinner';
 import { Histogram, StatusDistribution, UnitSangatIstimewaBarChart } from '../../components/performance/PerformanceVisuals';
 import { OverviewComparisonDetail, UnitComparisonButton, UnitMetricCells } from '../../components/performance/PerformanceComparisons';
 import { UnitComparisonDialog } from '../../components/performance/UnitComparisonDialog';
+import { NpkMaksimalUnitsDialog } from '../../components/performance/NpkMaksimalUnitsDialog';
 import { PerformanceRefreshBar, PerformanceStaleOverlay } from '../../components/performance/PerformanceDataStatus';
 import { PerformanceRecordEditor } from '../../components/performance/PerformanceRecordEditor';
 import { areRecordQueriesEqual } from './utils/recordQueryState';
@@ -1002,6 +1003,9 @@ export default function PerformanceAnalysisPage() {
   const isRecordsBusy = isLoadingRecords || isRecordQueryPending;
   const isDataRefreshing = isDashboardRefreshing
     || (activeTab === 'employees' && isRecordsBusy);
+  const contentColumnClass = isDatasetSidebarOpen
+    ? 'lg:col-start-2'
+    : 'lg:col-span-2 lg:col-start-1';
   const sortedUnits = useMemo(
     () => sortUnitHierarchy(analysis?.units ?? [], unitSort),
     [analysis?.units, unitSort],
@@ -1338,6 +1342,7 @@ export default function PerformanceAnalysisPage() {
   const [hideMatchedCorrectionScores, setHideMatchedCorrectionScores] = useState(false);
   const [isDataManagementOpen, setIsDataManagementOpen] = useState(false);
   const [isPerformanceGuideOpen, setIsPerformanceGuideOpen] = useState(false);
+  const [isNpkMaksimalRankingOpen, setIsNpkMaksimalRankingOpen] = useState(false);
   const fullFileInput = useRef<HTMLInputElement>(null);
   const analysisRequestId = useRef(0);
   const recordFilterTimer = useRef<number | null>(null);
@@ -2621,15 +2626,15 @@ export default function PerformanceAnalysisPage() {
       : 0;
 
   return (
-    <main className="performance-analysis-page relative isolate min-h-screen bg-surface-950 px-4 pb-12 pt-5 text-slate-100 sm:px-6 sm:pt-6">
+    <main className="performance-analysis-page relative isolate min-h-screen bg-surface-950 text-slate-100">
       <div
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_80%_40%_at_50%_-5%,rgba(14,165,233,0.12),transparent)]"
         aria-hidden="true"
       />
 
-      <div className="mx-auto max-w-[105.8rem] space-y-4">
+      <div className="mx-auto grid max-w-[105.8rem] grid-cols-1 gap-4 px-4 pb-12 pt-5 sm:px-6 sm:pt-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start lg:gap-x-6">
         {/* Compact Executive Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
+        <header className={`flex flex-wrap items-center justify-between gap-3 ${contentColumnClass}`}>
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <Link
               to="/"
@@ -2656,11 +2661,6 @@ export default function PerformanceAnalysisPage() {
                 <path d="M9 4v16" />
               </svg>
               <span>Panel Dataset</span>
-              {!isDatasetSidebarOpen && analysis?.dataset && (
-                <span className="rounded-md border border-sky-500/30 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
-                  {analysis.dataset.period}
-                </span>
-              )}
             </button>
 
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/15 text-sky-300">
@@ -2699,7 +2699,7 @@ export default function PerformanceAnalysisPage() {
           <section
             className={`perf-panel rounded-2xl border border-slate-800 bg-slate-900/95 px-4 py-3 shadow-lg backdrop-blur-md ${
               isModuleLoadInProgress ? 'sticky top-20 z-30' : ''
-            }`}
+            } ${contentColumnClass}`}
             aria-busy={isModuleLoadInProgress}
             aria-label="Proses pemuatan awal Analisis Kinerja"
             data-load-state={isModuleLoadInProgress ? 'loading' : 'failed'}
@@ -2791,6 +2791,7 @@ export default function PerformanceAnalysisPage() {
         {/* Data Refresh Status Bar */}
         {isDataRefreshing && !isModuleLoadInProgress && (
           <PerformanceRefreshBar
+            className={contentColumnClass}
             title={
               activeTab === 'employees'
                 ? 'Memperbarui daftar pegawai…'
@@ -3214,19 +3215,12 @@ export default function PerformanceAnalysisPage() {
           </div>
         )}
 
-        <div
-          className={
-            isDatasetSidebarOpen
-              ? 'grid items-start gap-5 lg:grid-cols-[268px_minmax(0,1fr)]'
-              : 'space-y-4'
-          }
-        >
-          {isDatasetSidebarOpen && (
-            <aside
-              id="performance-dataset-sidebar"
-              aria-label="Panel periode dan pengelolaan dataset"
-              className="perf-panel space-y-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 lg:sticky lg:top-5"
-            >
+        {isDatasetSidebarOpen && (
+          <aside
+            id="performance-dataset-sidebar"
+            aria-label="Panel periode dan pengelolaan dataset"
+            className="perf-panel space-y-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 lg:sticky lg:top-0 lg:col-start-1 lg:row-span-4 lg:row-start-1 lg:h-[calc(100dvh-2.5rem)] lg:overflow-y-auto lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:bg-slate-900/40"
+          >
               <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                   Dataset Kinerja
@@ -3376,7 +3370,7 @@ export default function PerformanceAnalysisPage() {
             </aside>
           )}
 
-          <div className="min-w-0 space-y-4">
+          <div className={`min-w-0 space-y-4 ${contentColumnClass}`}>
             {error && (
               <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-sm text-rose-200">
                 {error}
@@ -3612,6 +3606,23 @@ export default function PerformanceAnalysisPage() {
                         />
                       </div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setIsNpkMaksimalRankingOpen(true)}
+                      disabled={
+                        isDashboardRefreshing
+                        || !(analysis.overview_unit_npk_maksimal?.length)
+                      }
+                      aria-haspopup="dialog"
+                      aria-label="Tampilkan Top 5 dan Lowest 5 unit berdasarkan NPK Maksimal"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
+                        <path d="M4 19V5m0 14h16" />
+                        <path d="M8 15v-3m4 3V7m4 8v-5" />
+                      </svg>
+                      Top 5 / Lowest 5 Unit
+                    </button>
                   </div>
 
                   <div className="perf-kpi-card rounded-2xl border border-slate-700/80 bg-slate-950/45 p-5">
@@ -4653,7 +4664,6 @@ export default function PerformanceAnalysisPage() {
           </section>
         )}
           </div>
-        </div>
       </div>
 
       {/* EDIT NILAI KOREKSI PORTAL */}
@@ -5225,6 +5235,13 @@ export default function PerformanceAnalysisPage() {
             comparisonRequestId.current += 1;
             setComparisonTarget(null);
           }}
+        />
+      )}
+      {isNpkMaksimalRankingOpen && analysis?.dataset && (
+        <NpkMaksimalUnitsDialog
+          units={analysis.overview_unit_npk_maksimal ?? []}
+          period={analysis.dataset.period}
+          onClose={() => setIsNpkMaksimalRankingOpen(false)}
         />
       )}
       {recordEditorState && recordData?.period && (

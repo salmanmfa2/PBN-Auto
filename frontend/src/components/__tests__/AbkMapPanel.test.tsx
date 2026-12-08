@@ -143,7 +143,12 @@ describe('AbkMapPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Urutan Template' }));
     const rowsTemplate = screen.getAllByRole('row').slice(1);
     expect(rowsTemplate[0]).toHaveTextContent('Unit Over');
+    expect(rowsTemplate[0]).toHaveTextContent('+1');
     expect(rowsTemplate[1]).toHaveTextContent('Unit Under');
+    expect(rowsTemplate[1]).toHaveTextContent('-2');
+    expect(rowsTemplate[2]).toHaveTextContent('Unit Exact');
+    expect(rowsTemplate[2]).toHaveTextContent('100 / 100');
+    expect(rowsTemplate[2]).toHaveTextContent('0');
 
     // Filter only Red (Kurang <100%)
     await user.click(screen.getByRole('button', { name: /Kurang \(<100%\).*Unit prioritas pemenuhan/i }));

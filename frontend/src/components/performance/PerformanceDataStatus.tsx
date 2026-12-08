@@ -3,16 +3,18 @@ import { Spinner } from '../Spinner';
 export function PerformanceRefreshBar({
   title,
   detail,
+  className = '',
 }: {
   title: string;
   detail?: string;
+  className?: string;
 }) {
   return (
     <section
       role="status"
       aria-live="polite"
       data-refresh-state="loading"
-      className="perf-panel sticky top-20 z-30 overflow-hidden rounded-2xl border border-sky-500/40 bg-slate-900/95 px-4 py-3 shadow-lg backdrop-blur-md"
+      className={`perf-panel sticky top-20 z-30 overflow-hidden rounded-2xl border border-sky-500/40 bg-slate-900/95 px-4 py-3 shadow-lg backdrop-blur-md ${className}`}
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <Spinner size="sm" />

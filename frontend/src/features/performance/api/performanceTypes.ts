@@ -238,6 +238,13 @@ export interface PerformanceOverviewUnitSangatIstimewa {
   previous_sangat_istimewa_percentage: number | null;
 }
 
+export interface PerformanceOverviewUnitNpkMaksimal {
+  label: string;
+  employee_count: number;
+  npk_maksimal_count: number;
+  npk_maksimal_percentage: number;
+}
+
 export interface PerformanceDashboardResponse {
   dataset: PerformanceDatasetStatus | null;
   previous_period: string | null;
@@ -252,6 +259,7 @@ export interface PerformanceDashboardResponse {
   overview_previous: PerformanceAnalysisGroup | null;
   overview_comparison: Record<string, PerformanceMetricComparison>;
   overview_unit_sangat_istimewa?: PerformanceOverviewUnitSangatIstimewa[];
+  overview_unit_npk_maksimal?: PerformanceOverviewUnitNpkMaksimal[];
   units: PerformanceUnitSummary[];
 }
 

@@ -285,6 +285,49 @@ class PerformanceDashboardCacheTests(unittest.TestCase):
                 eselon=["II"],
             )
 
+    def test_overview_npk_maksimal_ranking_follows_filters(self) -> None:
+        self.seed_period(
+            "Q3-2026",
+            [
+                ("123456789012345671", "120", "Unit A", "Sub A"),
+                ("123456789012345672", "100", "Unit A", "Sub B"),
+                ("123456789012345673", "100", "Unit B", "Sub C"),
+            ],
+        )
+
+        dashboard = kinerja_dashboard.get_dashboard(
+            self.session,
+            None,
+            [],
+            "Q3-2026",
+        )
+        ranking = dashboard["overview_unit_npk_maksimal"]
+        self.assertEqual([item["label"] for item in ranking], ["Unit A", "Unit B"])
+        self.assertEqual(ranking[0]["employee_count"], 2)
+        self.assertEqual(ranking[0]["npk_maksimal_count"], 1)
+        self.assertEqual(ranking[0]["npk_maksimal_percentage"], 50)
+        self.assertEqual(ranking[1]["npk_maksimal_percentage"], 0)
+
+        filtered = kinerja_dashboard.get_dashboard(
+            self.session,
+            ["Unit A"],
+            [],
+            "Q3-2026",
+        )
+        self.assertEqual(
+            [item["label"] for item in filtered["overview_unit_npk_maksimal"]],
+            ["Unit A"],
+        )
+        self.assertIs(
+            dashboard["overview_unit_npk_maksimal"],
+            kinerja_dashboard.get_dashboard(
+                self.session,
+                None,
+                [],
+                "Q3-2026",
+            )["overview_unit_npk_maksimal"],
+        )
+
     def test_dashboard_reuses_derived_caches(self) -> None:
         self.seed_two_quarters()
 
