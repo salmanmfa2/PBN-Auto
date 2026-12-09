@@ -12,6 +12,7 @@ from pptx.slide import Slide
 
 from app.history_db import engine
 from app.services.powerpoint_service import _duplicate_slide
+from app.services.template_studio.storage import resolve_template
 
 
 ALLOWED_ESELON_IDS = frozenset({2, 3, 4, 6})
@@ -205,7 +206,7 @@ def build_single_profile(
     today: date | None = None,
     template_path: Path | None = None,
 ) -> bytes:
-    selected_template = template_path or SINGLE_TEMPLATE_PATH
+    selected_template = template_path or resolve_template("candidate_profile_single").path
     if not selected_template.is_file():
         raise FileNotFoundError(f"Single profile template not found: {selected_template}")
 
@@ -227,7 +228,7 @@ def build_single_profiles(
     if not candidates:
         raise ValueError("Select at least one candidate before exporting.")
 
-    selected_template = template_path or SINGLE_TEMPLATE_PATH
+    selected_template = template_path or resolve_template("candidate_profile_single").path
     if not selected_template.is_file():
         raise FileNotFoundError(f"Single profile template not found: {selected_template}")
 
@@ -278,7 +279,7 @@ def build_batch_profiles(
     if not candidates:
         raise ValueError("Select at least one candidate before exporting.")
 
-    selected_template = template_path or BATCH_TEMPLATE_PATH
+    selected_template = template_path or resolve_template("candidate_profile_batch").path
     if not selected_template.is_file():
         raise FileNotFoundError(f"Batch profile template not found: {selected_template}")
 

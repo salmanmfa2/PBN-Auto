@@ -77,6 +77,16 @@ def require_menu_access(
             ) from exc
 
         current_level = user.auth_level if user is not None else 0
+        if current_level == menu_access_service.VISITOR_AUTH_LEVEL:
+            if (
+                requested_action != "view"
+                or menu_key not in menu_access_service.VISITOR_ALLOWED_VIEW_MENUS
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"You do not have permission to {requested_action} this menu.",
+                )
+            return
         if current_level < 4 and current_level < required_level:
             raise HTTPException(
                 status_code=403,

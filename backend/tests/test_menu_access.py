@@ -156,3 +156,55 @@ class MenuAccessTests(unittest.TestCase):
         )
 
         self.assertEqual(_request_action(request), "view")
+
+    def test_visitor_level_5_is_restricted_to_insight_hub_and_analisis_kinerja_view_only(self) -> None:
+        visitor = SimpleNamespace(auth_level=5, user="guestkinerja", name="Visitor Kinerja")
+        get_request = Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": "/performance/dashboard",
+                "headers": [],
+            }
+        )
+
+        # Allowed view-only menus
+        self.assertIsNone(require_menu_access("insights-beta", "view")(get_request, self.db, visitor))
+        self.assertIsNone(require_menu_access("analisis-kinerja", "view")(get_request, self.db, visitor))
+
+        # Cannot edit even allowed menus
+        with self.assertRaises(HTTPException) as edit_err:
+            require_menu_access("analisis-kinerja", "edit")(get_request, self.db, visitor)
+        self.assertEqual(edit_err.exception.status_code, 403)
+
+        # Cannot view any other module (even ones with default view_level=0)
+        for blocked_menu in ("analytics", "analisis-mutasi", "plt-plh", "admin"):
+            with self.assertRaises(HTTPException) as view_err:
+                require_menu_access(blocked_menu, "view")(get_request, self.db, visitor)
+            self.assertEqual(view_err.exception.status_code, 403)
+
+    def test_visitor_level_5_cannot_access_performance_employee_records_api(self) -> None:
+        self.user.auth_level = 5
+        self.user.user = "guestkinerja"
+
+        records_response = self.client.get("/performance/records")
+        self.assertEqual(records_response.status_code, 403)
+
+        export_response = self.client.get("/performance/exports/records")
+        self.assertEqual(export_response.status_code, 403)
+
+    def test_visitor_level_5_cannot_access_insight_hub_people_or_download_api(self) -> None:
+        self.user.auth_level = 5
+        self.user.user = "guestkinerja"
+
+        people_response = self.client.post("/insights/pbn/database/dashboard/people", json={})
+        self.assertEqual(people_response.status_code, 403)
+
+        columns_response = self.client.post("/insights/pbn/database/download/columns", json={})
+        self.assertEqual(columns_response.status_code, 403)
+
+        download_response = self.client.post(
+            "/insights/pbn/database/download",
+            json={"filters": {}, "columns": ["nip"], "format": "csv"},
+        )
+        self.assertEqual(download_response.status_code, 403)

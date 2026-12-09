@@ -50,6 +50,16 @@ const themeOptions: Array<{
 
 const PATCH_NOTES = [
   {
+    version: '1.7.2',
+    label: '1.7.2',
+    items: [
+      'No-Code Template Studio: menambahkan pengelolaan slot template DOCX/PPTX, inspeksi OOXML, unggah dan aktifkan versi, rollback, reset ke template bawaan, unduh, hapus lembut, serta ringkasan pratinjau.',
+      'Template Studio: menambahkan tab Admin, pemilihan slot dikelompokkan berdasarkan modul, badge Custom vN/Default Bawaan, drag-and-drop inspeksi, status placeholder cocok/hilang/peringatan, dan konfirmasi untuk aktivasi atau rollback versi berstatus warning.',
+      'Keamanan & Riwayat Template: menolak file ekstensi/header/ZIP/manifest OOXML yang tidak valid serta macro, ActiveX, XML berbahaya, dan relasi eksternal berbahaya; menyimpan nomor versi monoton per slot dan menyediakan fallback resolve_template ke bundled default.',
+      'Pengujian Template Studio: menambahkan pengujian backend lifecycle dan split-run DOCX/PPTX serta pengujian frontend untuk slot, pemblokiran validasi, dan konfirmasi rollback.',
+    ],
+  },
+  {
     version: '1.7.1',
     label: '1.7.1',
     items: [
@@ -210,6 +220,7 @@ const PATCH_NOTES = [
 type PatchNoteVersion = (typeof PATCH_NOTES)[number]['version'];
 
 function getAuthorityLabel(authLevel: number): string {
+  if (authLevel === 5) return 'Visitor · Level 5';
   if (authLevel === 4) return 'God User · Level 4';
   if (authLevel === 3) return 'Super Admin · Level 3';
   if (authLevel === 2) return 'Special User · Level 2';
@@ -224,6 +235,7 @@ function getInitials(name?: string): string {
 }
 
 function getAvatarAccent(authLevel?: number): string {
+  if (authLevel === 5) return 'border-teal-400/50 bg-teal-500/15 text-teal-300';
   if (authLevel === 4) return 'border-amber-400/50 bg-amber-500/15 text-amber-300';
   if (authLevel === 3) return 'border-sky-400/50 bg-sky-500/15 text-sky-300';
   if (authLevel === 2) return 'border-indigo-400/50 bg-indigo-500/15 text-indigo-300';
@@ -296,7 +308,7 @@ export function AppToolbar() {
   const [sessionRemainingSeconds, setSessionRemainingSeconds] = useState<number | null>(null);
   const [sessionRefreshing, setSessionRefreshing] = useState(false);
   const [activeDialog, setActiveDialog] = useState<ToolbarDialog>(null);
-  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.1');
+  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.2');
   const [apiTestState, setApiTestState] = useState<ApiTestState>('idle');
   const [apiDiagnostics, setApiDiagnostics] = useState<apiClient.ApiDiagnostic[]>([]);
   const [apiElapsedMs, setApiElapsedMs] = useState<number | null>(null);
@@ -879,10 +891,10 @@ export function AppToolbar() {
               </ToolbarActionButton>
 
               <ToolbarActionButton
-                tooltip="Patch Notes (v1.7.1)"
+                tooltip="Patch Notes (v1.7.2)"
                 ariaLabel="Buka Patch Notes"
                 onClick={() => {
-                  setSelectedPatchVersion('1.7.1');
+                  setSelectedPatchVersion('1.7.2');
                   setActiveDialog('patch');
                 }}
               >
@@ -926,7 +938,7 @@ export function AppToolbar() {
                 </svg>
               </ToolbarActionButton>
 
-              {user && user.auth_level >= 2 && (
+              {user && (user.auth_level === 2 || user.auth_level === 3 || user.auth_level === 4) && (
                 <ToolbarActionButton
                   tooltip="Ruang Admin"
                   ariaLabel="Buka Ruang Admin"

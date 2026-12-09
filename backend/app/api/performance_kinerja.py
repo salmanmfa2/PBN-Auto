@@ -6,11 +6,11 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user, get_super_admin
+from app.api.auth import get_current_user, get_optional_current_user, get_super_admin
 from app.api.menu_access import require_menu_access
 from app.history_db import get_history_db
 from app.models.auth import User
-from app.services import pbnopen_import_service
+from app.services import menu_access_service, pbnopen_import_service
 from app.schemas.performance_kinerja import (
     PerformanceAnalysisResponse,
     PerformanceDashboardResponse,
@@ -187,7 +187,20 @@ def update_performance_insight(
         raise _database_error("Could not save the performance insight text.") from exc
 
 
-@router.post("/records/wildcard-compare")
+def _forbid_visitor_employee_records(
+    user: User | None = Depends(get_optional_current_user),
+) -> None:
+    if user is not None and user.auth_level == menu_access_service.VISITOR_AUTH_LEVEL:
+        raise HTTPException(
+            status_code=403,
+            detail="Visitor accounts do not have access to Daftar Pegawai.",
+        )
+
+
+@router.post(
+    "/records/wildcard-compare",
+    dependencies=[Depends(_forbid_visitor_employee_records)],
+)
 async def wildcard_compare_performance_records(
     file: UploadFile = File(...),
     search: str = Form(default="", max_length=100),
@@ -214,7 +227,11 @@ async def wildcard_compare_performance_records(
         raise _database_error("Could not compare the uploaded Kinerja CSV.") from exc
 
 
-@router.get("/records", response_model=PerformanceRecordsResponse)
+@router.get(
+    "/records",
+    response_model=PerformanceRecordsResponse,
+    dependencies=[Depends(_forbid_visitor_employee_records)],
+)
 def get_performance_records(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
@@ -569,7 +586,10 @@ def download_unit_analysis(
     )
 
 
-@router.get("/exports/records")
+@router.get(
+    "/exports/records",
+    dependencies=[Depends(_forbid_visitor_employee_records)],
+)
 def download_performance_records(
     search: str = Query(default="", max_length=100),
     filters: str = Query(default="{}", max_length=4000),

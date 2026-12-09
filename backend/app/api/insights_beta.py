@@ -3,8 +3,11 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
+from app.api.auth import get_optional_current_user
 from app.api.menu_access import require_menu_access
 from app.history_db import get_history_db
+from app.models.auth import User
+from app.services import menu_access_service
 from app.schemas.pbn_dashboard import (
     PbnAbkMapResponse,
     PbnDashboardFilters,
@@ -47,8 +50,27 @@ def get_pbnopen_dashboard(filters: PbnDashboardFilters):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.post("/insights/pbn/database/dashboard/people", response_model=PbnDashboardPeopleResponse)
-@router.post("/insights-beta/pbn/dashboard/people", response_model=PbnDashboardPeopleResponse, include_in_schema=False)
+def _forbid_visitor_restricted_insight_data(
+    user: User | None = Depends(get_optional_current_user),
+) -> None:
+    if user is not None and user.auth_level == menu_access_service.VISITOR_AUTH_LEVEL:
+        raise HTTPException(
+            status_code=403,
+            detail="Visitor accounts do not have access to this Insight Hub data.",
+        )
+
+
+@router.post(
+    "/insights/pbn/database/dashboard/people",
+    response_model=PbnDashboardPeopleResponse,
+    dependencies=[Depends(_forbid_visitor_restricted_insight_data)],
+)
+@router.post(
+    "/insights-beta/pbn/dashboard/people",
+    response_model=PbnDashboardPeopleResponse,
+    include_in_schema=False,
+    dependencies=[Depends(_forbid_visitor_restricted_insight_data)],
+)
 def get_pbnopen_dashboard_people_endpoint(filters: PbnDashboardFilters):
     try:
         return get_pbnopen_dashboard_people(filters)
@@ -121,6 +143,7 @@ def get_pbnopen_abk_map_endpoint(
 @router.post(
     "/insights/pbn/database/download/columns",
     response_model=PbnDownloadColumnsResponse,
+    dependencies=[Depends(_forbid_visitor_restricted_insight_data)],
 )
 def get_pbnopen_download_columns_endpoint(filters: PbnDashboardFilters):
     try:
@@ -131,7 +154,10 @@ def get_pbnopen_download_columns_endpoint(filters: PbnDashboardFilters):
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.post("/insights/pbn/database/download")
+@router.post(
+    "/insights/pbn/database/download",
+    dependencies=[Depends(_forbid_visitor_restricted_insight_data)],
+)
 def download_pbnopen_dataset_endpoint(
     request: PbnDownloadRequest,
     db: Session = Depends(get_history_db),

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getPerformanceRecordFilterOptions: vi.fn(),
   updatePerformanceRecord: vi.fn(),
   downloadPerformanceRecordsExcel: vi.fn(),
+  currentAuthLevel: 3 as 1 | 2 | 3 | 4 | 5,
 }));
 
 vi.mock('../api/performanceApi', () => ({
@@ -40,9 +41,9 @@ vi.mock('../../../services/performanceCache', () => ({
 vi.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: {
-      user: 'tester',
-      name: 'Tester',
-      auth_level: 3,
+      user: mocks.currentAuthLevel === 5 ? 'guestkinerja' : 'tester',
+      name: mocks.currentAuthLevel === 5 ? 'Visitor Kinerja' : 'Tester',
+      auth_level: mocks.currentAuthLevel,
       is_active: true,
       created_at: '2026-01-01',
     },
@@ -51,7 +52,7 @@ vi.mock('../../../contexts/AuthContext', () => ({
 
 vi.mock('../../../contexts/MenuAccessContext', () => ({
   useMenuAccess: () => ({
-    canEdit: () => true,
+    canEdit: () => mocks.currentAuthLevel !== 5,
   }),
 }));
 
@@ -568,5 +569,25 @@ describe('PerformanceAnalysisPage characterization', () => {
     });
     expect(within(dialog).getAllByText('Unit A').length).toBeGreaterThan(0);
     expect(within(dialog).getByText('Lowest 5 Unit')).toBeInTheDocument();
+  });
+
+  it('shows blurred No Access overlay on Daftar Pegawai tab for Visitor (level 5) without fetching records', async () => {
+    mocks.currentAuthLevel = 5;
+    try {
+      const user = userEvent.setup();
+      renderPage();
+
+      await screen.findByRole('heading', { name: 'Analisis Kinerja DJPb' });
+      expect(screen.queryByRole('button', { name: /Kelola dataset/i })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('tab', { name: 'Daftar Pegawai' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(within(alert).getByRole('heading', { name: 'No Access' })).toBeInTheDocument();
+      expect(within(alert).getByText(/Anda tidak memiliki akses ke tab/i)).toBeInTheDocument();
+      expect(mocks.getPerformanceRecords).not.toHaveBeenCalled();
+    } finally {
+      mocks.currentAuthLevel = 3;
+    }
   });
 });

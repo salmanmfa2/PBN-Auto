@@ -39,6 +39,7 @@ import { UnitComparisonDialog } from '../../components/performance/UnitCompariso
 import { NpkMaksimalUnitsDialog } from '../../components/performance/NpkMaksimalUnitsDialog';
 import { PerformanceRefreshBar, PerformanceStaleOverlay } from '../../components/performance/PerformanceDataStatus';
 import { PerformanceRecordEditor } from '../../components/performance/PerformanceRecordEditor';
+import { EmployeeTabNoAccessOverlay } from './components/EmployeeTabNoAccessOverlay';
 import { areRecordQueriesEqual } from './utils/recordQueryState';
 
 const PERFORMANCE_GUIDE_PDF_URL = new URL(
@@ -771,6 +772,8 @@ function OverviewMultiSelect({
 export default function PerformanceAnalysisPage() {
   const { user } = useAuth();
   const { canEdit } = useMenuAccess();
+  const isVisitor = user?.auth_level === 5;
+  const isSuperAdmin = user?.auth_level === 3 || user?.auth_level === 4;
   const canEditPerformance = canEdit('analisis-kinerja');
   const userCacheKey = user?.user ?? 'guest';
   const savedRecordView = useMemo(
@@ -1354,7 +1357,7 @@ export default function PerformanceAnalysisPage() {
   const dashboardPreloadGenerationRef = useRef(0);
 
   useEffect(() => {
-    if ((user?.auth_level ?? 0) < 3) return undefined;
+    if (!isSuperAdmin) return undefined;
     let active = true;
     void apiClient.getPerformanceEmployeeSources()
       .then((sources) => {
@@ -1371,10 +1374,10 @@ export default function PerformanceAnalysisPage() {
     return () => {
       active = false;
     };
-  }, [user?.auth_level, fullEmployeeSource]);
+  }, [isSuperAdmin, fullEmployeeSource]);
 
   useEffect(() => {
-    if (!isDataManagementOpen || (user?.auth_level ?? 0) < 3) return undefined;
+    if (!isDataManagementOpen || !isSuperAdmin) return undefined;
     let active = true;
     setCorrectionSourcePeriodsLoading(true);
     setCorrectionSourcePeriodsError(null);
@@ -1404,7 +1407,7 @@ export default function PerformanceAnalysisPage() {
     return () => {
       active = false;
     };
-  }, [isDataManagementOpen, user?.auth_level]);
+  }, [isDataManagementOpen, isSuperAdmin]);
 
   const completeModuleLoadTask = useCallback((
     task: ModuleLoadTaskId,
@@ -1695,6 +1698,13 @@ export default function PerformanceAnalysisPage() {
   ]);
 
   const refreshRecords = useCallback(async (requestedPeriod?: string | null) => {
+    if (isVisitor) {
+      setIsLoadingRecords(false);
+      setRecordData(null);
+      setRecordError(null);
+      completeModuleLoadTask('records', null);
+      return;
+    }
     const requestId = ++recordRequestId.current;
     const queryPeriod = requestedPeriod === null ? undefined : requestedPeriod ?? selectedPeriod;
     setIsLoadingRecords(true);
@@ -1733,6 +1743,7 @@ export default function PerformanceAnalysisPage() {
     }
   }, [
     completeModuleLoadTask,
+    isVisitor,
     recordFilters,
     recordPage,
     recordSearch,
@@ -1741,14 +1752,14 @@ export default function PerformanceAnalysisPage() {
   ]);
 
   useEffect(() => {
-    if (activeTab !== 'employees') return;
+    if (activeTab !== 'employees' || isVisitor) return;
     void refreshRecords();
-  }, [activeTab, refreshRecords]);
+  }, [activeTab, isVisitor, refreshRecords]);
 
   useEffect(() => {
-    if (activeTab === 'employees') return;
+    if (activeTab === 'employees' && !isVisitor) return;
     completeModuleLoadTask('records', null);
-  }, [activeTab, completeModuleLoadTask]);
+  }, [activeTab, completeModuleLoadTask, isVisitor]);
 
   const invalidatePerformanceBrowserCache = useCallback(async (period?: string) => {
     recordRequestId.current += 1;
@@ -2806,7 +2817,7 @@ export default function PerformanceAnalysisPage() {
         )}
 
         {/* Data Management Modal */}
-        {(user?.auth_level ?? 0) >= 3 && isDataManagementOpen && (
+        {isSuperAdmin && isDataManagementOpen && (
           <div
             className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/75 p-4 backdrop-blur-xs"
             onMouseDown={(event) => {
@@ -3258,7 +3269,7 @@ export default function PerformanceAnalysisPage() {
                 </div>
               )}
 
-              {(user?.auth_level ?? 0) >= 3 && (
+              {isSuperAdmin && (
                 <button
                   type="button"
                   onClick={() => setIsDataManagementOpen(true)}
@@ -3319,7 +3330,7 @@ export default function PerformanceAnalysisPage() {
                               {numberFormatter.format(item.row_count)}
                             </span>
                           </button>
-                          {(user?.auth_level ?? 0) >= 3 && (
+                          {isSuperAdmin && (
                             <button
                               type="button"
                               onClick={() => void deleteDatasetPeriod(item.period)}
@@ -4131,8 +4142,12 @@ export default function PerformanceAnalysisPage() {
             role="tabpanel"
             aria-labelledby="performance-tab-employees"
             className="perf-panel relative rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6"
-            aria-busy={isRecordsBusy}
+            aria-busy={!isVisitor && isRecordsBusy}
           >
+            {isVisitor ? (
+              <EmployeeTabNoAccessOverlay />
+            ) : (
+              <>
             {recordData && isRecordsBusy && (
               <PerformanceStaleOverlay label="Memperbarui daftar pegawai…" />
             )}
@@ -4622,6 +4637,8 @@ export default function PerformanceAnalysisPage() {
                     </button>
                   </div>
                 </div>
+              </>
+            )}
               </>
             )}
           </section>

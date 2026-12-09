@@ -148,11 +148,12 @@ export const FEATURES: Feature[] = [
 export const GROUPS: FeatureGroup[] = ['Analytics & Insight', 'Operasional', 'Administrasi'];
 export const FAVORITES_STORAGE_KEY = 'pbn.landing.favorites';
 export const RECENT_STORAGE_KEY = 'pbn.landing.recent';
-export const APP_VERSION_LABEL = 'MPK Workspace · v1.7.0';
+export const APP_VERSION_LABEL = 'MPK Workspace · v1.7.2';
 
 const FEATURE_KEYS = new Set<string>(FEATURES.map((feature) => feature.key));
 
 export function getRoleBadgeLabel(authLevel?: number): { label: string; tier: string } {
+  if (authLevel === 5) return { label: 'Visitor', tier: 'Level 5' };
   if (authLevel === 4) return { label: 'God User', tier: 'Level 4' };
   if (authLevel === 3) return { label: 'Super Admin', tier: 'Level 3' };
   if (authLevel === 2) return { label: 'Special User', tier: 'Level 2' };

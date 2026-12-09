@@ -4,6 +4,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from app.history_db import _auth_level_constraint_is_current, _migrate_auth_level_role
+from app.services.auth_service import verify_password
 
 
 class AuthLevelMigrationTests(unittest.TestCase):
@@ -61,6 +62,12 @@ class AuthLevelMigrationTests(unittest.TestCase):
             owner = connection.execute(
                 text("SELECT user, auth_level FROM users WHERE user = 'salmanmfa'")
             ).one()
+            visitor = connection.execute(
+                text(
+                    "SELECT user, auth_level, password, is_active "
+                    "FROM users WHERE user = 'guestkinerja'"
+                )
+            ).one()
             session = connection.execute(
                 text("SELECT id, user FROM user_sessions")
             ).one()
@@ -75,6 +82,10 @@ class AuthLevelMigrationTests(unittest.TestCase):
             ).scalar_one()
 
         self.assertEqual(owner, ("salmanmfa", 4))
+        self.assertEqual(visitor[0], "guestkinerja")
+        self.assertEqual(visitor[1], 5)
+        self.assertTrue(verify_password("2026", visitor[2]))
+        self.assertEqual(visitor[3], 1)
         self.assertEqual(session, ("session-1", "salmanmfa"))
         self.assertEqual(preference, ("salmanmfa", "dark"))
         self.assertEqual(foreign_key_violations, [])
@@ -103,6 +114,13 @@ class AuthLevelMigrationTests(unittest.TestCase):
                     "VALUES ('another', 'Another', 4, 'password', 1, '2026-01-01 00:00:00')"
                 )
             )
+            connection.execute(
+                text(
+                    "INSERT INTO users "
+                    "(user, name, auth_level, password, is_active, created_at) "
+                    "VALUES ('visitor2', 'Visitor 2', 5, 'password', 1, '2026-01-01 00:00:00')"
+                )
+            )
 
         with self.assertRaises(IntegrityError):
             with self.engine.begin() as connection:
@@ -110,7 +128,7 @@ class AuthLevelMigrationTests(unittest.TestCase):
                     text(
                         "INSERT INTO users "
                         "(user, name, auth_level, password, is_active, created_at) "
-                        "VALUES ('invalid', 'Invalid', 5, 'password', 1, '2026-01-01 00:00:00')"
+                        "VALUES ('invalid', 'Invalid', 6, 'password', 1, '2026-01-01 00:00:00')"
                     )
                 )
 

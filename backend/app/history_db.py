@@ -313,7 +313,7 @@ def _migrate_performance_schema(database_engine: Engine | None = None) -> None:
 
 def _auth_level_constraint_is_current(expression: str) -> bool:
     normalized = re.sub(r"[`\"()\s]", "", expression.casefold())
-    return normalized == "auth_levelin1,2,3,4"
+    return normalized == "auth_levelin1,2,3,4,5"
 
 
 def _rebuild_sqlite_users_table_for_god_user(database_engine: Engine) -> None:
@@ -411,15 +411,17 @@ def _migrate_auth_level_role(database_engine: Engine | None = None) -> None:
                     actions.append(f"{drop_keyword} {quoted_name}")
                 actions.append(
                     "ADD CONSTRAINT chk_users_auth_level "
-                    "CHECK (auth_level IN (1, 2, 3, 4))"
+                    "CHECK (auth_level IN (1, 2, 3, 4, 5))"
                 )
                 connection.execute(
                     text(f"ALTER TABLE users {', '.join(actions)}")
                 )
         else:
             raise RuntimeError(
-                f"Cannot migrate the Level 4 role on {database_engine.dialect.name}."
+                f"Cannot migrate the auth-level roles on {database_engine.dialect.name}."
             )
+
+    from app.services.auth_service import hash_password
 
     with database_engine.begin() as connection:
         owner_exists = connection.execute(
@@ -429,12 +431,26 @@ def _migrate_auth_level_role(database_engine: Engine | None = None) -> None:
             logger.warning(
                 "The Level 4 role is enabled, but account 'salmanmfa' does not exist yet."
             )
-            return
-        connection.execute(
-            update(User)
-            .where(User.user == "salmanmfa")
-            .values(auth_level=4)
-        )
+        else:
+            connection.execute(
+                update(User)
+                .where(User.user == "salmanmfa")
+                .values(auth_level=4)
+            )
+
+        visitor_exists = connection.execute(
+            select(User.user).where(User.user == "guestkinerja")
+        ).first()
+        if visitor_exists is None:
+            connection.execute(
+                insert(User).values(
+                    user="guestkinerja",
+                    name="Visitor Kinerja",
+                    auth_level=5,
+                    password=hash_password("2026"),
+                    is_active=True,
+                )
+            )
 
 
 def _migrate_mutation_analysis_schema(database_engine: Engine | None = None) -> None:
@@ -502,6 +518,10 @@ def init_history_db() -> None:
         PelantikanAgendaPerson,
     )
     from app.models.plt_plh import PltPlhMonitoringRecord  # noqa: F401
+    from app.models.template_version import (  # noqa: F401
+        TemplateVersion,
+        TemplateVersionAuditLog,
+    )
     from app.models.unit_standard import UnitStandard  # noqa: F401
     from app.models.user_feedback import UserFeedback  # noqa: F401
 

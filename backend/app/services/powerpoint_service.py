@@ -15,6 +15,7 @@ from pptx.util import Pt
 from lxml import etree
 
 from app.services.dataset_service import filter_dataframe
+from app.services.template_studio.storage import resolve_template
 from app.storage.dataset_store import DatasetStore
 
 
@@ -50,15 +51,21 @@ ESIV_COLUMN_ALIASES = (
 )
 
 
-def get_template_layout(mode: str, template_variant: str = "standard") -> dict[str, Any]:
+def get_template_layout(
+    mode: str,
+    template_variant: str = "standard",
+    *,
+    template_path: Path | None = None,
+) -> dict[str, Any]:
     if template_variant not in {"standard", "three-row"}:
         raise ValueError(f"Unknown Sitasi Es.III PowerPoint template: {template_variant}.")
     if template_variant != "standard" and mode != "Sitasi Es.III":
         raise ValueError("The three-row PowerPoint template is available only for Sitasi Es.III.")
 
     if mode == "Sitasi Es.IV":
+        resolved_path = template_path or resolve_template("sitasi_es4").path
         return {
-            "template_path": TEMPLATE_PATHS[mode],
+            "template_path": resolved_path,
             "header_rows": 1,
             "column_aliases": ESIV_COLUMN_ALIASES,
             "centered_columns": (2, 3, 5),
@@ -67,12 +74,14 @@ def get_template_layout(mode: str, template_variant: str = "standard") -> dict[s
     if mode != "Sitasi Es.III":
         raise ValueError(f"PowerPoint profiles are not available for {mode}.")
 
+    slot_key = (
+        "sitasi_es3_three_row"
+        if template_variant == "three-row"
+        else "sitasi_es3_standard"
+    )
+    resolved_path = template_path or resolve_template(slot_key).path
     return {
-        "template_path": (
-            TEMPLATE_PATHS["Sitasi Es.III (3-row)"]
-            if template_variant == "three-row"
-            else TEMPLATE_PATHS["Sitasi Es.III"]
-        ),
+        "template_path": resolved_path,
         "header_rows": 3,
         "column_aliases": ESIII_COLUMN_ALIASES,
         "centered_columns": (2, 3, 4, 6, 7),
@@ -80,33 +89,28 @@ def get_template_layout(mode: str, template_variant: str = "standard") -> dict[s
     }
 
 
-def build_sitasi_profiles(
-    dataset_id: str,
-    sheet_name: str,
+def build_sitasi_profiles_from_records(
+    records: list[dict[str, Any]],
+    *,
     mode: str,
-    filters: dict[str, Any] | None = None,
     template_variant: str = "standard",
+    template_path: Path | None = None,
 ) -> bytes:
     if mode not in {"Sitasi Es.III", "Sitasi Es.IV"}:
         raise ValueError("PowerPoint profiles are available only for Sitasi Es.III and Sitasi Es.IV.")
-
-    template_layout = get_template_layout(mode, template_variant)
-    template_path = template_layout["template_path"]
-    if not template_path.is_file():
-        raise FileNotFoundError(f"PowerPoint template not found: {template_path}")
-
-    sheets = DatasetStore.get(dataset_id)
-    if sheets is None:
-        raise KeyError(f"Dataset '{dataset_id}' not found. Please upload a file first.")
-    if sheet_name not in sheets:
-        raise KeyError(f"Sheet '{sheet_name}' not found.")
-
-    dataframe = filter_dataframe(sheets[sheet_name], filters)
-    if dataframe.empty:
+    if not records:
         raise ValueError("There are no people to add to the PowerPoint.")
 
-    records = dataframe.to_dict(orient="records")
-    presentation = Presentation(str(template_path))
+    template_layout = get_template_layout(
+        mode,
+        template_variant,
+        template_path=template_path,
+    )
+    selected_template_path = template_layout["template_path"]
+    if not selected_template_path.is_file():
+        raise FileNotFoundError(f"PowerPoint template not found: {selected_template_path}")
+
+    presentation = Presentation(str(selected_template_path))
     template_slide = presentation.slides[0]
     template_table = _get_profile_table(template_slide)
     column_aliases = template_layout["column_aliases"]
@@ -134,14 +138,26 @@ def build_sitasi_profiles(
     return output.getvalue()
 
 
-def build_baperjakat_profiles(
+def build_sitasi_profiles(
     dataset_id: str,
     sheet_name: str,
+    mode: str,
     filters: dict[str, Any] | None = None,
+    template_variant: str = "standard",
+    *,
+    template_path: Path | None = None,
 ) -> bytes:
-    template_path = TEMPLATE_PATHS["Baperjakat"]
-    if not template_path.is_file():
-        raise FileNotFoundError(f"PowerPoint template not found: {template_path}")
+    if mode not in {"Sitasi Es.III", "Sitasi Es.IV"}:
+        raise ValueError("PowerPoint profiles are available only for Sitasi Es.III and Sitasi Es.IV.")
+
+    template_layout = get_template_layout(
+        mode,
+        template_variant,
+        template_path=template_path,
+    )
+    selected_template_path = template_layout["template_path"]
+    if not selected_template_path.is_file():
+        raise FileNotFoundError(f"PowerPoint template not found: {selected_template_path}")
 
     sheets = DatasetStore.get(dataset_id)
     if sheets is None:
@@ -149,31 +165,34 @@ def build_baperjakat_profiles(
     if sheet_name not in sheets:
         raise KeyError(f"Sheet '{sheet_name}' not found.")
 
-    source = sheets[sheet_name]
-    category_column = next(
-        (column for column in source.columns if str(column).strip().casefold() == "kategori"),
-        None,
-    )
-    if category_column is None:
-        raise ValueError("The selected sheet must contain a Kategori column.")
+    dataframe = filter_dataframe(sheets[sheet_name], filters)
+    if dataframe.empty:
+        raise ValueError("There are no people to add to the PowerPoint.")
 
-    filters_without_category = {
-        column: values
-        for column, values in (filters or {}).items()
-        if str(column).strip().casefold() != "kategori"
-    }
-    dataframe = filter_dataframe(source, filters_without_category)
-    categories = dataframe[category_column].map(
-        lambda value: "" if value is None or pd.isna(value) else str(value).strip().casefold()
+    records = dataframe.to_dict(orient="records")
+    return build_sitasi_profiles_from_records(
+        records,
+        mode=mode,
+        template_variant=template_variant,
+        template_path=selected_template_path,
     )
-    mutasi_records = dataframe.loc[categories == "mutasi"].to_dict(orient="records")
-    promosi_records = dataframe.loc[categories == "promosi"].to_dict(orient="records")
+
+
+def build_baperjakat_profiles_from_records(
+    mutasi_records: list[dict[str, Any]],
+    promosi_records: list[dict[str, Any]],
+    *,
+    template_path: Path | None = None,
+) -> bytes:
+    selected_template_path = template_path or resolve_template("baperjakat_combined").path
+    if not selected_template_path.is_file():
+        raise FileNotFoundError(f"PowerPoint template not found: {selected_template_path}")
     if not mutasi_records:
         raise ValueError("No Mutasi records match the selected filters.")
     if not promosi_records:
         raise ValueError("No Promosi records match the selected filters.")
 
-    presentation = Presentation(str(template_path))
+    presentation = Presentation(str(selected_template_path))
     if len(presentation.slides) != 2:
         raise ValueError("The combined Baperjakat template must contain exactly two starter slides.")
 
@@ -245,6 +264,54 @@ def build_baperjakat_profiles(
     output = BytesIO()
     presentation.save(output)
     return output.getvalue()
+
+
+def build_baperjakat_profiles(
+    dataset_id: str,
+    sheet_name: str,
+    filters: dict[str, Any] | None = None,
+    *,
+    template_path: Path | None = None,
+) -> bytes:
+    selected_template_path = template_path or resolve_template("baperjakat_combined").path
+    if not selected_template_path.is_file():
+        raise FileNotFoundError(f"PowerPoint template not found: {selected_template_path}")
+
+    sheets = DatasetStore.get(dataset_id)
+    if sheets is None:
+        raise KeyError(f"Dataset '{dataset_id}' not found. Please upload a file first.")
+    if sheet_name not in sheets:
+        raise KeyError(f"Sheet '{sheet_name}' not found.")
+
+    source = sheets[sheet_name]
+    category_column = next(
+        (column for column in source.columns if str(column).strip().casefold() == "kategori"),
+        None,
+    )
+    if category_column is None:
+        raise ValueError("The selected sheet must contain a Kategori column.")
+
+    filters_without_category = {
+        column: values
+        for column, values in (filters or {}).items()
+        if str(column).strip().casefold() != "kategori"
+    }
+    dataframe = filter_dataframe(source, filters_without_category)
+    categories = dataframe[category_column].map(
+        lambda value: "" if value is None or pd.isna(value) else str(value).strip().casefold()
+    )
+    mutasi_records = dataframe.loc[categories == "mutasi"].to_dict(orient="records")
+    promosi_records = dataframe.loc[categories == "promosi"].to_dict(orient="records")
+    if not mutasi_records:
+        raise ValueError("No Mutasi records match the selected filters.")
+    if not promosi_records:
+        raise ValueError("No Promosi records match the selected filters.")
+
+    return build_baperjakat_profiles_from_records(
+        mutasi_records,
+        promosi_records,
+        template_path=selected_template_path,
+    )
 
 
 def merge_sitasi_presentations(presentation_files: list[bytes]) -> bytes:

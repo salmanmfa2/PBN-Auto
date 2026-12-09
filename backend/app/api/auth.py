@@ -67,13 +67,13 @@ def get_optional_current_user(
 
 
 def get_admin_user(user: User = Depends(get_current_user)) -> User:
-    if user.auth_level < 2:
+    if user.auth_level not in (2, 3, 4):
         raise HTTPException(status_code=403, detail="Admin privileges are required.")
     return user
 
 
 def get_super_admin(user: User = Depends(get_current_user)) -> User:
-    if user.auth_level >= 3:
+    if user.auth_level in (3, 4):
         return user
     raise HTTPException(status_code=403, detail="Super Admin privileges are required.")
 
@@ -519,13 +519,17 @@ def update_managed_user(
             detail="Only Level 4 administrators can assign Level 4.",
         )
     if account.user == current_user.user:
-        if request.auth_level < current_user.auth_level or not request.is_active:
+        if (
+            request.auth_level not in (3, 4)
+            or (current_user.auth_level == 4 and request.auth_level != 4)
+            or not request.is_active
+        ):
             raise HTTPException(status_code=409, detail="You cannot remove your own administrator access.")
 
     loses_last_super_admin = (
-        account.auth_level >= 3
+        account.auth_level in (3, 4)
         and account.is_active
-        and (request.auth_level < 3 or not request.is_active)
+        and (request.auth_level not in (3, 4) or not request.is_active)
         and auth_service.active_superuser_count(db) <= 1
     )
     if loses_last_super_admin:
@@ -559,7 +563,7 @@ def delete_managed_user(
         )
     if account.user == current_user.user:
         raise HTTPException(status_code=409, detail="You cannot delete your own account.")
-    if account.auth_level >= 3 and account.is_active and auth_service.active_superuser_count(db) <= 1:
+    if account.auth_level in (3, 4) and account.is_active and auth_service.active_superuser_count(db) <= 1:
         raise HTTPException(status_code=409, detail="At least one active Super Admin must remain.")
 
     db.delete(account)

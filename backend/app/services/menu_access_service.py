@@ -8,6 +8,12 @@ from app.models.menu_access import MenuAccessPolicy
 
 MenuAction = Literal["view", "edit"]
 
+VISITOR_AUTH_LEVEL = 5
+VISITOR_ALLOWED_VIEW_MENUS: frozenset[str] = frozenset({
+    "insights-beta",
+    "analisis-kinerja",
+})
+
 DEFAULT_MENU_ACCESS_POLICIES: tuple[tuple[str, int, int], ...] = (
     ("analytics", 0, 0),
     ("insights-beta", 0, 0),

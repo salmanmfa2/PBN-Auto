@@ -4,8 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
-AuthLevel = Literal[1, 2, 3, 4]
-AssignableAuthLevel = Literal[1, 2, 3, 4]
+AuthLevel = Literal[1, 2, 3, 4, 5]
+AssignableAuthLevel = Literal[1, 2, 3, 4, 5]
 ThemeName = Literal["default", "dark", "light"]
 LandingUiName = Literal["legacy", "alternative"]
 

@@ -2,7 +2,7 @@
 
 A full-stack modular web application for PBN data cleaning and analytics. The web application is named MPK Workspace; PBN Cleaner remains the project and repository name.
 
-Current web update: **1.7.1** — [Web update notes](./Update%20Notes/Update%20Notes%201.7.1%20Web.md). Earlier implementation updates are documented in [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
+Current web update: **1.7.2** — [Web update notes](./Update%20Notes/Update%20Notes%201.7.2%20Web.md). The earlier **1.7.1** release remains final and is documented at [1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md). Earlier implementation updates are documented in [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
 
 ## Features
 
@@ -21,6 +21,7 @@ Current web update: **1.7.1** — [Web update notes](./Update%20Notes/Update%20N
 | **Bahan Pendukung MPK** | ✅ Live | Versioned external-document links, cluster filters, archive/restore, and optional high-security encryption |
 | **Penyusunan Kandidat** | ✅ Live | Employee consideration workspaces and PowerPoint profile generation |
 | **Summary PDF by Groq** | ✅ Live | Upload selectable-text PDFs and generate downloadable Markdown summaries |
+| **Template Studio** | ✅ Live | Admin template-slot management, OOXML inspection, version upload/activation/rollback, preview/download, and reset to bundled default |
 | **Accounts and Menu Access** | ✅ Live | Guest/User/Admin/Super Admin/God User roles, sessions, and configurable menu View/Edit levels |
 | **Simulasi Mutasi** | 🛠️ Development | Remaining placeholder menu |
 
@@ -42,7 +43,8 @@ Project PBNCleaner/
 │   │   │   ├── upload.py          # POST /upload
 │   │   │   ├── cleaning.py        # POST /clean/*
 │   │   │   ├── dataset.py         # GET /dataset/:id, GET /export/*
-│   │   │   └── mpk_documents.py   # MPK document and version library
+│   │   │   ├── mpk_documents.py   # MPK document and version library
+│   │   │   └── templates.py       # No-Code Template Studio admin API
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
 │   │   │   ├── pbn_edu.py         # PBN Open + Edu mode
@@ -78,6 +80,7 @@ Project PBNCleaner/
 │   │   │   │   └── roster.py                # Roster import and employee matching
 │   │   │   ├── plt_plh_service.py           # PLT/PLH monitoring and documents
 │   │   │   ├── powerpoint_service.py        # Sitasi presentation generation
+│   │   │   ├── template_studio/             # Registry, OOXML inspector, storage, lifecycle, and preview
 │   │   │   └── stored_dataset_service.py    # Persistent original and cleaned dataset files
 │   │   ├── schemas/
 │   │   │   └── dataset.py         # Pydantic models
@@ -103,6 +106,11 @@ Project PBNCleaner/
 │       │       ├── DataTable.tsx
 │       │       ├── ColumnManager.tsx
 │       │       └── DuplicateRemover.tsx
+│       │   └── templates/
+│       │       ├── TemplateStudioTab.tsx
+│       │       ├── components/
+│       │       ├── hooks/
+│       │       └── __tests__/
 │       ├── hooks/
 │       │   └── useDataset.ts      # All app state & API calls
 │       ├── services/

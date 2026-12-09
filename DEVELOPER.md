@@ -3,9 +3,10 @@ Developer Guide
 This file helps new contributors (especially juniors) understand where to make changes, how the project is organized, and common development tasks.
 
 **Release scope**
-- The current web update is **1.7.1**. See [web update notes 1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md), [web update notes 1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [web update notes 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [web update notes 1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [web update notes 1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [planned web update 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [web update notes 1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [web update notes 1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [web update notes 1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), and [desktop update notes](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
+- The current web update is **1.7.2**. See [web update notes 1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md) and the final [web update notes 1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md); 1.7.1 is not to be modified. Earlier releases include [web update notes 1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [planned web update 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), and [desktop update notes](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
 - Desktop main navigation is limited to PBN Analytics and Insight Hub and has no login system. The additional web menus and account workflow are web-only.
 - Generate ND Undangan Pelantikan is available to signed-in web users; its all-sheets workflow is the primary route, and document downloads can be selected by unit and modality. Analisis Kinerja DJPb is publicly readable, including Guest mode; Super Admins and the reserved God User can upload or adjust data. It retains multiple quarters, with per-quarter replacement and prior-quarter comparisons. Bahan Pendukung MPK is implemented as a versioned OneDrive-link library in web version **1.6.0**; Simulasi Mutasi remains a web placeholder.
+- Template Studio is an Admin/Super Admin feature for versioned Word and PowerPoint templates. It inspects OOXML split-run placeholders and required structures, stores non-deleted versions with monotonic per-slot version numbers, resolves active custom templates with bundled-default fallback, and provides activation, rollback, reset, preview, download, and soft-delete actions.
 
 **Overview**
 - **Purpose**: A data management platform for PBN dataset cleaning and analytics. Backend is FastAPI (Python), frontend is React 19 + Vite with React Router (TypeScript).
@@ -34,6 +35,11 @@ This file helps new contributors (especially juniors) understand where to make c
 
 **Repository layout (important files)**
 - `backend/` — FastAPI app
+  - `app/api/templates.py` — No-Code Template Studio endpoints for slot listing/detail, OOXML inspection, version upload/activation/download/delete, reset, and preview.
+  - `app/models/template_version.py` — Version and audit-persistence models for Template Studio.
+  - `app/services/template_studio/` — authoritative slot registry, OOXML security/inspection, safe local storage and fallback resolution, version lifecycle, and preview rendering.
+  - `frontend/src/features/templates/` — Template Studio tab components, hooks, API types, and Vitest coverage.
+  - `TEMPLATE_STORAGE_ROOT` — optional external template storage root; uploaded templates must remain outside the git-tracked `backend/templates/` directory.
   - `app/api/unit_standards.py` — Admin endpoints for `ref_abk_unit` (`total_standard`, `staff_standard` for `eselon_id` 5,7,8,9,10, and `is_active` toggle synced to `ref_unit_kerja`), Excel template/import, and location sync from `backend/data-source/Referensi_lokasi.xlsx`.
   - `app/services/unit_standard_service.py` — Seeding, CRUD/import, and `is_active` synchronization logic for `ref_abk_unit` and `ref_unit_kerja`.
   - `app/services/pbn_download_service.py` — Insight Hub Download Data catalog & `.xlsx`/`.csv` export with optional `ref_abk_unit` location/ABK and `ref_*` foreign-key enrichment.

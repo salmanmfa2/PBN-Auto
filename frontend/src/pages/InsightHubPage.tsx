@@ -33,8 +33,9 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
   const { canEdit } = useMenuAccess();
 
   const isDatabaseSource = source === 'database';
+  const isVisitor = user?.auth_level === 5;
   const canEditParameters = canEdit('insights-beta');
-  const canManageStandards = (user?.auth_level ?? 0) >= 3;
+  const canManageStandards = user?.auth_level === 3 || user?.auth_level === 4;
   const datasetId = isDatabaseSource ? 'pbncleaner.fetch_pbnopen' : searchParams.get('dataset_id');
   const sheetName = isDatabaseSource ? 'fetch_pbnopen' : searchParams.get('sheet_name') ?? 'Sheet1';
 
@@ -218,7 +219,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   ['overview', 'Overview'],
                   ['retirement', 'Proyeksi Pensiun'],
                   ['standardization', 'Standardisasi Unit'],
-                  ['download', 'Download Data'],
+                  ...(!isVisitor ? [['download', 'Download Data'] as [InsightHubTab, string]] : []),
                 ] as Array<[InsightHubTab, string]>).map(([tab, label]) => (
                   <button
                     key={tab}
@@ -427,14 +428,16 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                         </p>
                         <div className="mt-3 flex items-center justify-between gap-2">
                           <span className="text-xs text-slate-400">Sesuai filter aktif</span>
-                          <button
-                            type="button"
-                            onClick={() => setShowPeople(true)}
-                            disabled={dashboard.total_employees === 0}
-                            className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            Lihat tabel
-                          </button>
+                          {!isVisitor && (
+                            <button
+                              type="button"
+                              onClick={() => setShowPeople(true)}
+                              disabled={dashboard.total_employees === 0}
+                              className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              Lihat tabel
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -651,7 +654,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   />
                 )}
 
-                {isDatabaseSource && activeTab === 'download' && (
+                {isDatabaseSource && !isVisitor && activeTab === 'download' && (
                   <DownloadDataPanel filters={activeFilters} />
                 )}
               </div>
@@ -705,7 +708,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
         </div>
       )}
 
-      {showPeople && datasetId && (
+      {!isVisitor && showPeople && datasetId && (
         <EmployeeTableModal
           datasetId={datasetId}
           sheetName={sheetName}

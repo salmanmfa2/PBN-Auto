@@ -119,7 +119,7 @@ export interface MpkDocumentListResponse {
   custom_clusters: string[];
 }
 
-export type AuthLevel = 1 | 2 | 3 | 4;
+export type AuthLevel = 1 | 2 | 3 | 4 | 5;
 export type AssignableAuthLevel = AuthLevel;
 
 export interface AuthUser {

@@ -2,12 +2,14 @@
 
 from copy import deepcopy
 from io import BytesIO
+from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
 
 from app.models.pelantikan_agenda import PelantikanAgenda, PelantikanAgendaPerson
+from app.services.template_studio.storage import resolve_template
 
 from .common import (
     INDONESIAN_WEEKDAYS,
@@ -258,12 +260,21 @@ def _selected_people_for_generation(
     return included
 
 
-def generate_lampiran_pengantar_docx(agenda: PelantikanAgenda) -> bytes:
+def generate_lampiran_pengantar_docx(
+    agenda: PelantikanAgenda,
+    *,
+    template_path: Path | None = None,
+    unit_reference_by_name: dict[str, tuple[int, str]] | None = None,
+) -> bytes:
     included = _selected_people_for_generation(agenda)
-    unit_reference_by_name = _unit_reference_by_name()
+    resolved_unit_reference = (
+        unit_reference_by_name
+        if unit_reference_by_name is not None
+        else _unit_reference_by_name()
+    )
 
     def sort_key(person: PelantikanAgendaPerson) -> tuple[int, bool, int, str, int]:
-        reference = unit_reference_by_name.get(
+        reference = resolved_unit_reference.get(
             _display_text(person.unit_eselon_ii).casefold()
         )
         return (
@@ -278,12 +289,16 @@ def generate_lampiran_pengantar_docx(agenda: PelantikanAgenda) -> bytes:
         key=sort_key
     )
 
-    template_path = TEMPLATE_DIRECTORY / "template_lampiran_pengantar.docx"
-    if not template_path.is_file():
-        raise FileNotFoundError(f"Pelantikan appendix template not found: {template_path}")
+    selected_template = (
+        template_path or resolve_template("pelantikan_lampiran_pengantar").path
+    )
+    if not selected_template.is_file():
+        raise FileNotFoundError(
+            f"Pelantikan appendix template not found: {selected_template}"
+        )
 
     output = BytesIO()
-    with ZipFile(template_path, "r") as source:
+    with ZipFile(selected_template, "r") as source:
         document_root = etree.fromstring(source.read("word/document.xml"))
         roster_table = _find_roster_table(document_root)
         _populate_appendix_roster(roster_table, included)
@@ -305,15 +320,17 @@ def build_agenda_docx(
     people: list[PelantikanAgendaPerson],
     modality: str,
     unit_eselon_ii: str,
+    *,
+    template_path: Path | None = None,
 ) -> bytes:
-    template_name = (
-        "template_pelantikan_daring.docx"
+    slot_key = (
+        "pelantikan_nd_daring"
         if modality == "daring"
-        else "template_pelantikan_luring.docx"
+        else "pelantikan_nd_luring"
     )
-    template_path = TEMPLATE_DIRECTORY / template_name
-    if not template_path.is_file():
-        raise FileNotFoundError(f"Pelantikan template not found: {template_path}")
+    selected_template = template_path or resolve_template(slot_key).path
+    if not selected_template.is_file():
+        raise FileNotFoundError(f"Pelantikan template not found: {selected_template}")
 
     replacements = {
         "(dt_employee.Unit Eselon II)": _format_formal_recipient(unit_eselon_ii),
@@ -327,7 +344,7 @@ def build_agenda_docx(
     }
 
     output = BytesIO()
-    with ZipFile(template_path, "r") as source:
+    with ZipFile(selected_template, "r") as source:
         document_xml = _replace_document_tokens(
             source.read("word/document.xml"),
             replacements,

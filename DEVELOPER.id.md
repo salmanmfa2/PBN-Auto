@@ -4,9 +4,10 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 
 ## Cakupan Rilis
 
-- Pembaruan web saat ini adalah **1.6.0**. Lihat [catatan pembaruan web 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [catatan pembaruan web 1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [catatan pembaruan web 1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [rencana pembaruan web 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [catatan pembaruan web 1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [catatan pembaruan web 1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [web 1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), dan [catatan pembaruan desktop](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
+- Pembaruan web saat ini adalah **1.7.2**. Lihat [catatan pembaruan web 1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md) dan [catatan final web 1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md); 1.7.1 tidak boleh diubah. Edisi sebelumnya mencakup [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [rencana 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), dan [catatan desktop](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
 - Navigasi utama desktop hanya berisi PBN Analytics dan Insight Hub serta tidak memiliki sistem login. Menu tambahan dan alur akun hanya berlaku untuk web.
 - Generate ND Undangan Pelantikan tersedia bagi pengguna web yang sudah masuk; alur semua sheet menjadi rute utama dan unduhan dokumen dapat dipilih berdasarkan unit dan moda. Analisis Kinerja DJPb dapat dilihat publik, termasuk Guest; Super Admin dan God User dapat mengunggah atau menyesuaikan data. Beberapa triwulan disimpan terpisah, dengan penggantian per triwulan dan perbandingan terhadap periode sebelumnya. Bahan Pendukung MPK telah diimplementasikan sebagai pustaka tautan OneDrive ber-versi pada web **1.6.0**; Simulasi Mutasi masih placeholder web.
+- Template Studio adalah fitur Admin/Super Admin untuk mengelola versi template Word dan PowerPoint. Fitur ini memeriksa placeholder split-run serta struktur OOXML, menyimpan versi yang belum dihapus dengan nomor versi per-slot yang monoton, menggunakan template kustom aktif dengan fallback template bawaan, dan menyediakan aktivasi, rollback, reset, pratinjau, unduh, serta hapus lembut.
 
 ## Gambaran Umum
 
@@ -38,6 +39,11 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 ## Struktur Repositori (File Penting)
 
 - `backend/` — aplikasi FastAPI
+  - `app/api/templates.py` — endpoint Template Studio untuk daftar/detail slot, inspeksi OOXML, unggah/aktivasi/unduh/hapus versi, reset, dan pratinjau.
+  - `app/models/template_version.py` — model persistence versi dan audit Template Studio.
+  - `app/services/template_studio/` — registry slot, keamanan/inspeksi OOXML, penyimpanan lokal aman dan fallback, lifecycle versi, serta preview.
+  - `frontend/src/features/templates/` — komponen tab, hook, tipe API, dan pengujian Vitest Template Studio.
+  - `TEMPLATE_STORAGE_ROOT` — root penyimpanan template eksternal opsional; template unggahan harus berada di luar direktori `backend/templates/` yang dilacak Git.
   - `main.py` — entry point aplikasi dan pendaftaran router.
   - `run_server.py` — launcher Uvicorn dengan deteksi port dinamis (mencari port kosong mulai dari 8000).
   - `app/api/cleaning.py` — endpoint pembersihan (auto-clean, hapus kolom, ganti nama, hapus duplikat, hapus baris, dan pengaturan header).

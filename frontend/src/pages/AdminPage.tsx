@@ -26,6 +26,7 @@ import type {
 } from '../types';
 import { Spinner } from '../components/Spinner';
 import { useMenuAccess } from '../contexts/MenuAccessContext';
+import { TemplateStudioTab } from '../features/templates/TemplateStudioTab';
 
 type UserForm = {
   user: string;
@@ -35,7 +36,7 @@ type UserForm = {
   is_active: boolean;
 };
 
-type AdminTab = 'accounts' | 'feedback' | 'database' | 'auth-menu';
+type AdminTab = 'accounts' | 'feedback' | 'database' | 'template-studio' | 'auth-menu';
 type UserStatusFilter = 'all' | 'active' | 'inactive';
 type UserRoleFilter = 'all' | AuthLevel;
 
@@ -70,6 +71,7 @@ const accessLevels = [
 ];
 
 function authLevelLabel(level: AuthLevel): string {
+  if (level === 5) return 'Visitor';
   if (level === 4) return 'God User';
   if (level === 3) return 'Super Admin';
   if (level === 2) return 'Special User';
@@ -100,6 +102,14 @@ function formatFileSize(bytes: number): string {
 }
 
 function RoleBadge({ level }: { level: AuthLevel }) {
+  if (level === 5) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/15 px-2.5 py-0.5 text-xs font-medium text-teal-300">
+        <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+        5 · Visitor
+      </span>
+    );
+  }
   if (level === 4) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
@@ -152,7 +162,8 @@ export default function AdminPage() {
 
   const isGodUser = currentUser?.auth_level === 4;
   // Level 3 and Level 4 share full operational & database authority; only Set Auth Menu is Level 4 exclusive.
-  const canManageAdmin = (currentUser?.auth_level ?? 0) >= 3;
+  const canManageAdmin = currentUser?.auth_level === 3 || currentUser?.auth_level === 4;
+  const canViewAdminTools = currentUser?.auth_level === 2 || canManageAdmin;
 
   const hasUserSelectedTab = useRef(false);
   const [activeTab, setActiveTab] = useState<AdminTab>(canManageAdmin ? 'accounts' : 'feedback');
@@ -187,7 +198,7 @@ export default function AdminPage() {
   const [feedbackItems, setFeedbackItems] = useState<UserFeedback[]>([]);
   const [feedbackSearch, setFeedbackSearch] = useState('');
   const [feedbackMenuFilter, setFeedbackMenuFilter] = useState<string>('all');
-  const [isLoadingFeedback, setIsLoadingFeedback] = useState((currentUser?.auth_level ?? 1) >= 2);
+  const [isLoadingFeedback, setIsLoadingFeedback] = useState(canViewAdminTools);
   const [isClearingFeedback, setIsClearingFeedback] = useState(false);
   const [deletingFeedbackId, setDeletingFeedbackId] = useState<number | null>(null);
 
@@ -199,7 +210,7 @@ export default function AdminPage() {
   const [selectedDatabaseTarget, setSelectedDatabaseTarget] = useState('fetch_pbnopen');
   const [isLoadingDatabaseTargets, setIsLoadingDatabaseTargets] = useState(false);
   const [sourceSyncStatus, setSourceSyncStatus] = useState<PbnOpenDataSourceSyncStatus | null>(null);
-  const [isLoadingSourceSync, setIsLoadingSourceSync] = useState((currentUser?.auth_level ?? 0) >= 2);
+  const [isLoadingSourceSync, setIsLoadingSourceSync] = useState(canViewAdminTools);
   const [sourceSyncError, setSourceSyncError] = useState<string | null>(null);
   const [isPreviewingDatabaseChange, setIsPreviewingDatabaseChange] = useState(false);
   const [isApplyingDatabaseChange, setIsApplyingDatabaseChange] = useState(false);
@@ -287,7 +298,7 @@ export default function AdminPage() {
   };
 
   const refreshUsers = useCallback(async () => {
-    if ((currentUser?.auth_level ?? 0) < 3) return;
+    if (!canManageAdmin) return;
     setError(null);
     try {
       setUsers(await apiClient.listAdminUsers());
@@ -296,10 +307,10 @@ export default function AdminPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [currentUser?.auth_level]);
+  }, [canManageAdmin]);
 
   const refreshFeedback = useCallback(async () => {
-    if ((currentUser?.auth_level ?? 0) < 2) {
+    if (!canViewAdminTools) {
       setFeedbackItems([]);
       setIsLoadingFeedback(false);
       return;
@@ -313,10 +324,10 @@ export default function AdminPage() {
     } finally {
       setIsLoadingFeedback(false);
     }
-  }, [currentUser?.auth_level]);
+  }, [canViewAdminTools]);
 
   const refreshSourceSyncStatus = useCallback(async () => {
-    if ((currentUser?.auth_level ?? 0) < 2) {
+    if (!canViewAdminTools) {
       setSourceSyncStatus(null);
       setIsLoadingSourceSync(false);
       return;
@@ -331,7 +342,7 @@ export default function AdminPage() {
     } finally {
       setIsLoadingSourceSync(false);
     }
-  }, [currentUser?.auth_level]);
+  }, [canViewAdminTools]);
 
   const closeSourceDialog = useCallback(() => {
     if (databaseDialogError) setError(databaseDialogError);
@@ -893,13 +904,13 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              {((currentUser?.auth_level ?? 0) >= 2 || isGodUser) && (
+              {(canViewAdminTools || isGodUser) && (
                 <div className="border-t border-slate-800 pt-4">
                   <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Sistem & Akses
                   </p>
                   <div className="mt-2 flex flex-col gap-1">
-                    {(currentUser?.auth_level ?? 0) >= 2 && (
+                    {canViewAdminTools && (
                       <button
                         type="button"
                         aria-current={activeTab === 'database' ? 'page' : undefined}
@@ -916,6 +927,26 @@ export default function AdminPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
                           </svg>
                           <span>Database & Sync</span>
+                        </span>
+                      </button>
+                    )}
+
+                    {canManageAdmin && (
+                      <button
+                        type="button"
+                        aria-current={activeTab === 'template-studio' ? 'page' : undefined}
+                        onClick={() => selectTab('template-studio')}
+                        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                          activeTab === 'template-studio'
+                            ? 'bg-sky-500 text-white shadow-sm'
+                            : 'text-slate-300 hover:bg-slate-800/70 hover:text-slate-100'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <svg aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 3h7l4 4v14H7V3zm7 0v5h5M9.5 12h6m-6 4h4" />
+                          </svg>
+                          <span>Template Studio</span>
                         </span>
                       </button>
                     )}
@@ -982,7 +1013,7 @@ export default function AdminPage() {
                           {editingUser ? `Edit Akun: @${editingUser}` : 'Tambah Akun Baru'}
                         </h2>
                         <p className="mt-1 text-xs text-slate-400">
-                          Level 1 User · Level 2 Special · Level 3 Super Admin{isGodUser ? ' · Level 4 God' : ''}.
+                          Level 1 User · Level 2 Special · Level 3 Super Admin{isGodUser ? ' · Level 4 God' : ''} · Level 5 Visitor.
                         </p>
                       </div>
                       {editingUser && (
@@ -1038,6 +1069,7 @@ export default function AdminPage() {
                           <option value={2}>2 · Special User</option>
                           <option value={3}>3 · Super Admin</option>
                           {isGodUser && <option value={4}>4 · God User</option>}
+                          <option value={5}>5 · Visitor</option>
                         </select>
                       </label>
 
@@ -1142,6 +1174,7 @@ export default function AdminPage() {
                           <option value={2}>2 · Special</option>
                           <option value={3}>3 · Super Admin</option>
                           <option value={4}>4 · God User</option>
+                          <option value={5}>5 · Visitor</option>
                         </select>
                         <select
                           value={userStatusFilter}
@@ -1393,7 +1426,7 @@ export default function AdminPage() {
             )}
 
             {/* TAB 3: CONSOLIDATED DATABASE & SYNC */}
-            {activeTab === 'database' && (currentUser?.auth_level ?? 0) >= 2 && (
+            {activeTab === 'database' && canViewAdminTools && (
               <div className="space-y-6">
                 {/* Part 1: Employee Data Source & Table Maintenance */}
                 <section className="admin-card card p-6">
@@ -1755,6 +1788,11 @@ export default function AdminPage() {
                   </section>
                 )}
               </div>
+            )}
+
+            {/* TAB TEMPLATE STUDIO */}
+            {activeTab === 'template-studio' && canManageAdmin && (
+              <TemplateStudioTab canEdit={canManageAdmin} />
             )}
 
             {/* TAB 4: SET AUTH MENU (LEVEL 4 GOD USER ONLY) */}

@@ -30,6 +30,7 @@ from app.api import (
     plt_plh,
     pdf_summary,
     stored_datasets,
+    templates,
     unit_standards,
     upload,
 )
@@ -85,10 +86,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=[
+        "Content-Disposition",
         "X-Fragment-Count",
         "X-Skipped-Name-Count",
         "X-Ignored-Page-Count",
         "X-Leftover-Page-Count",
+        "X-Template-Slot",
+        "X-Template-Source",
+        "X-Template-Validation-Status",
+        "X-Template-Slide-Or-Page-Count",
     ],
 )
 # The performance dashboard is a large JSON payload (thousands of unit nodes).
@@ -122,6 +128,7 @@ app.include_router(pelantikan_agenda.router)
 app.include_router(performance_kinerja.router)
 app.include_router(plt_plh.router)
 app.include_router(stored_datasets.router)
+app.include_router(templates.router)
 app.include_router(unit_standards.router)
 app.include_router(pdf_summary.router)
 

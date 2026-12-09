@@ -11,7 +11,7 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(
-            "auth_level IN (1, 2, 3, 4)",
+            "auth_level IN (1, 2, 3, 4, 5)",
             name="chk_users_auth_level",
         ),
     )

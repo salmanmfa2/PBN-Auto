@@ -22,6 +22,11 @@ type MenuAccessContextValue = {
 };
 
 const MenuAccessContext = createContext<MenuAccessContextValue | null>(null);
+const VISITOR_AUTH_LEVEL = 5;
+const VISITOR_ALLOWED_VIEW_MENUS: ReadonlySet<MenuAccessKey> = new Set([
+  'insights-beta',
+  'analisis-kinerja',
+]);
 
 function NoAuthDialog({ onClose }: { onClose: () => void }) {
   return (
@@ -78,12 +83,14 @@ export function MenuAccessProvider({ children }: { children: ReactNode }) {
 
   const level = user?.auth_level ?? 0;
   const canView = useCallback((menuKey: MenuAccessKey) => {
-    if (level >= 4) return true;
+    if (level === VISITOR_AUTH_LEVEL) return VISITOR_ALLOWED_VIEW_MENUS.has(menuKey);
+    if (level === 4) return true;
     const policy = policies.find((item) => item.menu_key === menuKey);
     return policy !== undefined && level >= policy.view_level;
   }, [level, policies]);
   const canEdit = useCallback((menuKey: MenuAccessKey) => {
-    if (level >= 4) return true;
+    if (level === VISITOR_AUTH_LEVEL) return false;
+    if (level === 4) return true;
     const policy = policies.find((item) => item.menu_key === menuKey);
     return policy !== undefined && level >= policy.edit_level;
   }, [level, policies]);
