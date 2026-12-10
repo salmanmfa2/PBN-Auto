@@ -34,6 +34,8 @@ export function useInsightHub({
   const [selectedRegion, setSelectedRegion] = useState<string[]>([]);
   const [selectedUnit, setSelectedUnit] = useState<string[]>([]);
   const [selectedRumpun, setSelectedRumpun] = useState<string[]>([]);
+  const [selectedZona, setSelectedZona] = useState<string[]>([]);
+  const [selectedUnitRegion, setSelectedUnitRegion] = useState<string[]>([]);
   const [employeeNameSearch, setEmployeeNameSearch] = useState('');
 
   // Reset dashboard and filters when switching dataset/source
@@ -46,6 +48,8 @@ export function useInsightHub({
     setSelectedRegion([]);
     setSelectedUnit([]);
     setSelectedRumpun([]);
+    setSelectedZona([]);
+    setSelectedUnitRegion([]);
     setEmployeeNameSearch('');
     setError(null);
   }, [datasetId, sheetName]);
@@ -58,6 +62,7 @@ export function useInsightHub({
       region: selectedRegion,
       unit: selectedUnit,
       rumpun: selectedRumpun,
+      ...(isDatabaseSource ? { zona: selectedZona, unit_region: selectedUnitRegion } : {}),
     };
     if (ageRange) {
       filters.age_min = ageRange.min;
@@ -69,6 +74,7 @@ export function useInsightHub({
     }
     return filters;
   }, [
+    isDatabaseSource,
     ageRange,
     tenureRange,
     selectedEselon,
@@ -76,6 +82,8 @@ export function useInsightHub({
     selectedRegion,
     selectedUnit,
     selectedRumpun,
+    selectedZona,
+    selectedUnitRegion,
     employeeNameSearch,
   ]);
 
@@ -150,6 +158,8 @@ export function useInsightHub({
     + selectedRegion.length
     + selectedUnit.length
     + selectedRumpun.length
+    + selectedZona.length
+    + selectedUnitRegion.length
   );
 
   const resetAllFilters = () => {
@@ -160,6 +170,8 @@ export function useInsightHub({
     setSelectedRegion([]);
     setSelectedUnit([]);
     setSelectedRumpun([]);
+    setSelectedZona([]);
+    setSelectedUnitRegion([]);
     setEmployeeNameSearch('');
   };
 
@@ -201,6 +213,10 @@ export function useInsightHub({
     setSelectedUnit,
     selectedRumpun,
     setSelectedRumpun,
+    selectedZona,
+    setSelectedZona,
+    selectedUnitRegion,
+    setSelectedUnitRegion,
     employeeNameSearch,
     setEmployeeNameSearch,
     resetAllFilters,

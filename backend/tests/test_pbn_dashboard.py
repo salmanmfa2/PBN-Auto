@@ -107,6 +107,48 @@ class PbnDashboardTests(unittest.TestCase):
         self.assertEqual(dashboard["total_employees"], 1)
         self.assertEqual([person["Nama"] for person in people["people"]], ["Alice"])
 
+    def test_database_zona_filter_and_available_filters(self) -> None:
+        source = DatasetStore.get(self.dataset_id)["Sheet1"]
+        with (
+            patch("app.repositories.pbn_dashboard_repository.load_pbnopen_source", return_value=source),
+            patch(
+                "app.services.pbn_dashboard_service._load_unit_zona_by_name",
+                return_value={"unit a": "Perintis", "unit b": "Mapan"},
+            ),
+        ):
+            filtered = build_pbnopen_dashboard(
+                PbnDashboardFilters(zona=["Perintis"]),
+                today=date(2026, 10, 19),
+            )
+            unset_filtered = build_pbnopen_dashboard(
+                PbnDashboardFilters(zona=["Belum Diatur"]),
+                today=date(2026, 10, 19),
+            )
+
+        self.assertEqual(filtered["total_employees"], 2)
+        self.assertEqual(
+            filtered["available_filters"]["zona"],
+            ["Perintis", "Berkembang", "Mapan", "Strategis", "Belum Diatur"],
+        )
+        self.assertEqual(unset_filtered["total_employees"], 1)
+
+    def test_database_unit_region_filter_and_available_filters(self) -> None:
+        source = DatasetStore.get(self.dataset_id)["Sheet1"]
+        with (
+            patch("app.repositories.pbn_dashboard_repository.load_pbnopen_source", return_value=source),
+            patch(
+                "app.services.pbn_dashboard_service._load_unit_region_by_name",
+                return_value={"unit a": "Sumatera", "unit b": "Jawa"},
+            ),
+        ):
+            filtered = build_pbnopen_dashboard(
+                PbnDashboardFilters(unit_region=["Sumatera"]),
+                today=date(2026, 10, 19),
+            )
+
+        self.assertEqual(filtered["total_employees"], 2)
+        self.assertEqual(filtered["available_filters"]["unit_region"], ["Jawa", "Sumatera"])
+
     def test_database_retirement_count_uses_60_for_2_11_and_58_for_other_eselon(self) -> None:
         source = pd.DataFrame({
             "Nama Gelar": ["II A", "Fungs Ahli Madya", "IV A", "Too Far", "Already Retired"],
@@ -509,12 +551,19 @@ class PbnDownloadServiceTests(unittest.TestCase):
                     "longitude": 107.6,
                     "total_standard": 100,
                     "staff_standard": 70,
+                    "zona": "Strategis",
                 }
             ]
         }
         request = PbnDownloadRequest(
             filters=PbnDashboardFilters(eselon=["III"]),
-            columns=["src:Nama Gelar", "ref_abk:unit_type", "ref_abk:provinsi", "ref_key:eselon_id"],
+            columns=[
+                "src:Nama Gelar",
+                "ref_abk:unit_type",
+                "ref_abk:provinsi",
+                "ref_abk:zona",
+                "ref_key:eselon_id",
+            ],
             format="xlsx",
             ignore_filters=False,
         )
@@ -531,8 +580,17 @@ class PbnDownloadServiceTests(unittest.TestCase):
         ws = wb["Insight Hub Data"]
         headers = [cell.value for cell in ws[1]]
         rows = list(ws.iter_rows(min_row=2, values_only=True))
-        self.assertEqual(headers, ["Nama Gelar", "Ref Lokasi · Tipe Unit", "Ref Lokasi · Provinsi", "Ref Key · eselon_id"])
-        self.assertEqual(rows, [("Alice", "Kanwil", "Jawa Barat", 3)])
+        self.assertEqual(
+            headers,
+            [
+                "Nama Gelar",
+                "Ref Lokasi · Tipe Unit",
+                "Ref Lokasi · Provinsi",
+                "Ref Lokasi · Zona Unit",
+                "Ref Key · eselon_id",
+            ],
+        )
+        self.assertEqual(rows, [("Alice", "Kanwil", "Jawa Barat", "Strategis", 3)])
 
     def test_export_xlsx_strips_illegal_excel_characters_and_formulas(self) -> None:
         from app.schemas.pbn_dashboard import PbnDownloadRequest

@@ -117,15 +117,6 @@ export const FEATURES: Feature[] = [
     isNew: true,
   },
   {
-    key: 'simulasi-mutasi',
-    title: 'Simulasi Mutasi',
-    subtitle: 'Simulasi skenario pergeseran dan proyeksi formasi DJPb',
-    group: 'Operasional',
-    status: 'dev',
-    icon: 'transfer',
-    placeholder: true,
-  },
-  {
     key: 'summary-pdf-groq',
     title: 'Summary PDF by Groq',
     subtitle: 'Ringkas dokumen PDF menjadi analisis terstruktur dengan bantuan Groq',
@@ -148,7 +139,7 @@ export const FEATURES: Feature[] = [
 export const GROUPS: FeatureGroup[] = ['Analytics & Insight', 'Operasional', 'Administrasi'];
 export const FAVORITES_STORAGE_KEY = 'pbn.landing.favorites';
 export const RECENT_STORAGE_KEY = 'pbn.landing.recent';
-export const APP_VERSION_LABEL = 'MPK Workspace · v1.7.2';
+export const APP_VERSION_LABEL = 'MPK Workspace · v1.7.3';
 
 const FEATURE_KEYS = new Set<string>(FEATURES.map((feature) => feature.key));
 

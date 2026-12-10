@@ -2,7 +2,7 @@
 
 A full-stack modular web application for PBN data cleaning and analytics. The web application is named MPK Workspace; PBN Cleaner remains the project and repository name.
 
-Current web update: **1.7.2** — [Web update notes](./Update%20Notes/Update%20Notes%201.7.2%20Web.md). The earlier **1.7.1** release remains final and is documented at [1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md). Earlier implementation updates are documented in [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
+Current web update: **2.0** — [Web update notes](./Update%20Notes/Update%20Notes%202.0%20Web.md). Previous updates include [1.7.3](./Update%20Notes/Update%20Notes%201.7.3%20Web.md), [1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md), while the earlier **1.7.1** release remains final and is documented at [1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md). Earlier implementation updates are documented in [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
 
 ## Features
 
@@ -12,7 +12,7 @@ Current web update: **1.7.2** — [Web update notes](./Update%20Notes/Update%20N
 | **Duplicate Removal** | ✅ Live | Select columns as unique key; deduplication with stats |
 | **Column Management** | ✅ Live | Hide/remove columns; inline rename with preview table |
 | **Export** | ✅ Live | Download as `.csv` or `.xlsx` |
-| **Insight Hub** | ✅ Live | PBN Open + Edu + HB employee analytics, database retirement/rotation outlook, 38-province ABK standardization map with unit active/inactive toggles, and custom column/reference dataset download |
+| **Insight Hub** | ✅ Live | PBN Open + Edu + HB employee analytics, database retirement/rotation outlook, 38-province ABK standardization & **Zona Unit** map (`Perintis`/`Berkembang`/`Mapan`/`Strategis`) with global/map Zona filters, region cross-filtering, dark/light PNG export, unit active/inactive toggles, integrated database-backed **Simulasi Mutasi** (replacing the old standalone placeholder menu), and role-gated custom dataset download (Level 2+) |
 | **Analisis Kinerja DJPb (web)** | ✅ Live | Quarter-specific performance dashboards, comparisons, records, and exports |
 | **Manajemen Plt./Plh.** | ✅ Live | Position-monitoring records, notifications, employee lookup, and Excel export |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Live | Multi-sheet agenda workflow, employee matching, previews, selective document downloads, and appendix generation |
@@ -23,7 +23,6 @@ Current web update: **1.7.2** — [Web update notes](./Update%20Notes/Update%20N
 | **Summary PDF by Groq** | ✅ Live | Upload selectable-text PDFs and generate downloadable Markdown summaries |
 | **Template Studio** | ✅ Live | Admin template-slot management, OOXML inspection, version upload/activation/rollback, preview/download, and reset to bundled default |
 | **Accounts and Menu Access** | ✅ Live | Guest/User/Admin/Super Admin/God User roles, sessions, and configurable menu View/Edit levels |
-| **Simulasi Mutasi** | 🛠️ Development | Remaining placeholder menu |
 
 ## Tech Stack
 
@@ -44,7 +43,8 @@ Project PBNCleaner/
 │   │   │   ├── cleaning.py        # POST /clean/*
 │   │   │   ├── dataset.py         # GET /dataset/:id, GET /export/*
 │   │   │   ├── mpk_documents.py   # MPK document and version library
-│   │   │   └── templates.py       # No-Code Template Studio admin API
+│   │   │   ├── templates.py       # No-Code Template Studio admin API
+│   │   │   └── abk_mutation_simulations.py # Insight Hub Simulasi Mutasi API
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
 │   │   │   ├── pbn_edu.py         # PBN Open + Edu mode

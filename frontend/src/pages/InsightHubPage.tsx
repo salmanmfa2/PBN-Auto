@@ -34,6 +34,8 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
 
   const isDatabaseSource = source === 'database';
   const isVisitor = user?.auth_level === 5;
+  const canDownloadData =
+    user !== null && (user.auth_level === 2 || user.auth_level === 3 || user.auth_level === 4);
   const canEditParameters = canEdit('insights-beta');
   const canManageStandards = user?.auth_level === 3 || user?.auth_level === 4;
   const datasetId = isDatabaseSource ? 'pbncleaner.fetch_pbnopen' : searchParams.get('dataset_id');
@@ -46,6 +48,12 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
   const [retirementHorizon, setRetirementHorizon] = useState(3);
   const [showRotationPeople, setShowRotationPeople] = useState(false);
   const [showStandardModal, setShowStandardModal] = useState(false);
+  const [standardsRefreshNonce, setStandardsRefreshNonce] = useState(0);
+
+  const closeStandardModal = () => {
+    setShowStandardModal(false);
+    setStandardsRefreshNonce((n) => n + 1);
+  };
 
   const {
     dashboard,
@@ -71,6 +79,10 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
     setSelectedUnit,
     selectedRumpun,
     setSelectedRumpun,
+    selectedZona,
+    setSelectedZona,
+    selectedUnitRegion,
+    setSelectedUnitRegion,
     employeeNameSearch,
     setEmployeeNameSearch,
     resetAllFilters,
@@ -86,6 +98,13 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
     setShowStandardModal(false);
   }, [datasetId, sheetName]);
 
+  // Keep Download Data tab unreachable for Guest, Visitor, and Level 1 users
+  useEffect(() => {
+    if (!canDownloadData && activeTab === 'download') {
+      setActiveTab('overview');
+    }
+  }, [canDownloadData, activeTab]);
+
   // Close open modals on Escape
   useEffect(() => {
     if (!showPeople && !showRetirementPeople && !showRotationPeople && !showStandardModal) return;
@@ -94,7 +113,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
         setShowPeople(false);
         setShowRetirementPeople(false);
         setShowRotationPeople(false);
-        setShowStandardModal(false);
+        if (showStandardModal) closeStandardModal();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -219,7 +238,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   ['overview', 'Overview'],
                   ['retirement', 'Proyeksi Pensiun'],
                   ['standardization', 'Standardisasi Unit'],
-                  ...(!isVisitor ? [['download', 'Download Data'] as [InsightHubTab, string]] : []),
+                  ...(canDownloadData ? [['download', 'Download Data'] as [InsightHubTab, string]] : []),
                 ] as Array<[InsightHubTab, string]>).map(([tab, label]) => (
                   <button
                     key={tab}
@@ -286,6 +305,8 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   { prefix: 'Region', list: selectedRegion, setter: setSelectedRegion },
                   { prefix: 'Unit', list: selectedUnit, setter: setSelectedUnit },
                   { prefix: 'Rumpun', list: selectedRumpun, setter: setSelectedRumpun },
+                  { prefix: 'Zona', list: selectedZona, setter: setSelectedZona },
+                  { prefix: 'Region Unit', list: selectedUnitRegion, setter: setSelectedUnitRegion },
                 ].flatMap(({ prefix, list, setter }) => list.map((val) => (
                   <button
                     key={`${prefix}-${val}`}
@@ -411,6 +432,24 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   disabled={!canEditParameters}
                   defaultOpen={false}
                 />
+                {isDatabaseSource && (dashboard.available_filters.zona?.length ?? 0) > 0 && (
+                  <CheckboxFilter
+                    title="Zona Unit"
+                    options={dashboard.available_filters.zona ?? []}
+                    selected={selectedZona}
+                    onChange={setSelectedZona}
+                    disabled={!canEditParameters}
+                  />
+                )}
+                {isDatabaseSource && (dashboard.available_filters.unit_region?.length ?? 0) > 0 && (
+                  <CheckboxFilter
+                    title="Region Unit"
+                    options={dashboard.available_filters.unit_region ?? []}
+                    selected={selectedUnitRegion}
+                    onChange={setSelectedUnitRegion}
+                    disabled={!canEditParameters}
+                  />
+                )}
               </aside>
 
               {/* Analytics Canvas */}
@@ -650,11 +689,13 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   <AbkMapPanel
                     filters={activeFilters}
                     canManageStandards={canManageStandards}
+                    canSimulateMutation={canEditParameters && !isVisitor}
+                    refreshNonce={standardsRefreshNonce}
                     onOpenStandards={() => setShowStandardModal(true)}
                   />
                 )}
 
-                {isDatabaseSource && !isVisitor && activeTab === 'download' && (
+                {isDatabaseSource && canDownloadData && activeTab === 'download' && (
                   <DownloadDataPanel filters={activeFilters} />
                 )}
               </div>
@@ -674,7 +715,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
           className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-6"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowStandardModal(false);
+            if (event.target === event.currentTarget) closeStandardModal();
           }}
         >
           <section
@@ -689,12 +730,12 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   Standar Unit (ABK)
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  Pengaturan standar total dan staf Unit Kerja
+                  Pengaturan standar total, staf, dan zona Unit Kerja
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowStandardModal(false)}
+                onClick={closeStandardModal}
                 aria-label="Tutup pengaturan standar unit"
                 className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
               >

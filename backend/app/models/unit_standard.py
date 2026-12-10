@@ -21,6 +21,7 @@ class UnitStandard(Base):
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     total_standard: Mapped[int | None] = mapped_column(Integer, nullable=True)
     staff_standard: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    zona: Mapped[str | None] = mapped_column(String(32), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(

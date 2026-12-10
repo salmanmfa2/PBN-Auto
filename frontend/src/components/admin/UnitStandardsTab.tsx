@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as apiClient from '../../services/api';
-import type { UnitStandardItem } from '../../types';
+import type { UnitStandardItem, UnitZona } from '../../types';
+import {
+  classifyZona,
+  UNIT_ZONA_OPTIONS,
+  ZONA_BADGE_CLASSES,
+  ZONA_LABELS,
+  type ZonaFilter,
+} from '../insight/abkMapHelpers';
 import { Spinner } from '../Spinner';
 
 interface DraftValues {
   total_standard: string;
   staff_standard: string;
+  zona: UnitZona | '';
 }
 
 function toDraft(item: UnitStandardItem): DraftValues {
   return {
     total_standard: item.total_standard === null ? '' : String(item.total_standard),
     staff_standard: item.staff_standard === null ? '' : String(item.staff_standard),
+    zona: item.zona ?? '',
   };
 }
 
@@ -40,6 +49,7 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [regionFilter, setRegionFilter] = useState('all');
+  const [zonaFilter, setZonaFilter] = useState<ZonaFilter>('all');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const applyResponse = useCallback((res: { units: UnitStandardItem[]; total_units?: number; configured_units?: number }) => {
@@ -90,7 +100,12 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
       if (!draft) continue;
       const origTotal = unit.total_standard === null ? '' : String(unit.total_standard);
       const origStaff = unit.staff_standard === null ? '' : String(unit.staff_standard);
-      if (draft.total_standard.trim() !== origTotal || draft.staff_standard.trim() !== origStaff) {
+      const origZona = unit.zona ?? '';
+      if (
+        draft.total_standard.trim() !== origTotal
+        || draft.staff_standard.trim() !== origStaff
+        || draft.zona !== origZona
+      ) {
         changed.add(unit.id);
       }
     }
@@ -102,11 +117,12 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
     return units.filter((unit) => {
       if (typeFilter !== 'all' && unit.unit_type !== typeFilter) return false;
       if (regionFilter !== 'all' && unit.region !== regionFilter) return false;
+      if (zonaFilter !== 'all' && classifyZona(unit.zona) !== zonaFilter) return false;
       if (!query) return true;
-      return [unit.unit_name, unit.kode_unit, unit.provinsi, unit.region, unit.kelas]
+      return [unit.unit_name, unit.kode_unit, unit.provinsi, unit.region, unit.kelas, unit.zona]
         .some((val) => val?.toLowerCase().includes(query));
     });
-  }, [units, search, typeFilter, regionFilter]);
+  }, [units, search, typeFilter, regionFilter, zonaFilter]);
 
   const handleSaveChanges = async () => {
     if (modifiedIds.size === 0) return;
@@ -119,6 +135,7 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
           id,
           total_standard: parseDraftNumber(draft.total_standard),
           staff_standard: parseDraftNumber(draft.staff_standard),
+          zona: draft.zona || null,
         };
       });
       setIsSaving(true);
@@ -186,9 +203,9 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
     <section className="rounded-2xl border border-slate-800 bg-slate-900/75 shadow-lg">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 px-6 py-5">
         <div>
-          <h2 className="text-lg font-bold text-slate-100">Standar Pegawai Unit Kerja (ABK)</h2>
+          <h2 className="text-lg font-bold text-slate-100">Standar Pegawai &amp; Zona Unit Kerja</h2>
           <p className="mt-1 text-xs text-slate-400">
-            Atur standar total (termasuk pejabat struktural/pengawas) dan standar staf pelaksana/JF (Eselon ID 5, 7, 8, 9, 10).
+            Atur standar total (termasuk pejabat struktural/pengawas), standar staf pelaksana/JF (Eselon ID 5, 7, 8, 9, 10), dan klasifikasi Zona Unit.
             Koordinat unit dimuat dari <code className="text-sky-300">Referensi_lokasi.xlsx</code>.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">
@@ -283,6 +300,18 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
             <option key={r} value={r}>{r}</option>
           ))}
         </select>
+        <select
+          value={zonaFilter}
+          onChange={(e) => setZonaFilter(e.target.value as ZonaFilter)}
+          className="input w-44 py-1.5 text-xs"
+          aria-label="Filter zona unit"
+        >
+          <option value="all">Semua Zona</option>
+          {UNIT_ZONA_OPTIONS.map((z) => (
+            <option key={z} value={z}>{z}</option>
+          ))}
+          <option value="unset">{ZONA_LABELS.unset}</option>
+        </select>
       </div>
 
       {error && (
@@ -316,6 +345,7 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
                 <th className="border-b border-slate-800 px-4 py-3 font-semibold">Koordinat</th>
                 <th className="border-b border-slate-800 px-4 py-3 font-semibold">Total Standard</th>
                 <th className="border-b border-slate-800 px-4 py-3 font-semibold">Staff Standard (Es. 5,7,8,9,10)</th>
+                <th className="border-b border-slate-800 px-4 py-3 font-semibold">Zona</th>
                 <th className="border-b border-slate-800 px-4 py-3 font-semibold">Status</th>
               </tr>
             </thead>
@@ -373,6 +403,32 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
                     </td>
                     <td className="px-4 py-2">
                       {canEdit ? (
+                        <select
+                          value={draft.zona}
+                          onChange={(e) => setDrafts((prev) => ({
+                            ...prev,
+                            [unit.id]: { ...draft, zona: e.target.value as UnitZona | '' },
+                          }))}
+                          className="input w-32 py-1 text-xs"
+                          aria-label={`Zona ${unit.unit_name}`}
+                        >
+                          <option value="">—</option>
+                          {UNIT_ZONA_OPTIONS.map((z) => (
+                            <option key={z} value={z}>{z}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            ZONA_BADGE_CLASSES[classifyZona(unit.zona)]
+                          }`}
+                        >
+                          {ZONA_LABELS[classifyZona(unit.zona)]}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2">
+                      {canEdit ? (
                         <button
                           type="button"
                           disabled={togglingUnitId === unit.id}
@@ -410,7 +466,7 @@ export function UnitStandardsTab({ canEdit }: { canEdit: boolean }) {
               })}
               {filteredUnits.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
                     Tidak ada unit kerja yang cocok dengan filter.
                   </td>
                 </tr>

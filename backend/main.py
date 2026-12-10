@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 
 from app.api import (
+    abk_mutation_simulations,
     auth,
     candidate_preparation,
     chat,
@@ -124,6 +125,7 @@ app.include_router(cleaning.router)
 app.include_router(dataset.router)
 app.include_router(insights.router)
 app.include_router(insights_beta.router)
+app.include_router(abk_mutation_simulations.router)
 app.include_router(pelantikan_agenda.router)
 app.include_router(performance_kinerja.router)
 app.include_router(plt_plh.router)

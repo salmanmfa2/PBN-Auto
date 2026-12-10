@@ -58,16 +58,14 @@ describe('LandingPage', () => {
     expect(screen.getByText('Insight Hub')).toBeInTheDocument();
   });
 
-  it('opens the v2.0 roadmap dialog when clicking a placeholder module', async () => {
-    const user = userEvent.setup();
+  it('shows all 11 modules as active without the removed Simulasi Mutasi placeholder', () => {
     render(
       <MemoryRouter>
         <LandingPage mode="alternative" />
       </MemoryRouter>,
     );
 
-    await user.click(screen.getByText('Simulasi Mutasi'));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(/direncanakan rilis v2\.0/i)).toBeInTheDocument();
+    expect(screen.queryByText('Simulasi Mutasi')).not.toBeInTheDocument();
+    expect(screen.getByText('11 dari 11 modul aktif')).toBeInTheDocument();
   });
 });

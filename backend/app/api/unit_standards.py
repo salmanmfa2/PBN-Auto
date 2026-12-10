@@ -41,7 +41,7 @@ def bulk_update_unit_standards_endpoint(
     try:
         return unit_standard_service.bulk_update_unit_standards(
             db,
-            [item.model_dump() for item in payload.items],
+            [item.model_dump(exclude_unset=True) for item in payload.items],
             current_user.user,
         )
     except ValueError as exc:

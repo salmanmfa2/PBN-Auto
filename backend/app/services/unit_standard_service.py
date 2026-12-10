@@ -18,6 +18,27 @@ LOCATION_SHEET_NAME = "Ref Lokasi Unit2"
 KANWIL_LONG_PREFIX = "Kantor Wilayah Direktorat Jenderal Perbendaharaan Provinsi "
 KANWIL_SHORT_PREFIX = "Kanwil DJPb Prov. "
 STAFF_ESELON_IDS = frozenset({5, 7, 8, 9, 10})
+UNIT_ZONA_VALUES: tuple[str, ...] = ("Perintis", "Berkembang", "Mapan", "Strategis")
+_UNIT_ZONA_BY_CASEFOLD: dict[str, str] = {v.casefold(): v for v in UNIT_ZONA_VALUES}
+
+
+def normalize_unit_zona(value: Any) -> str | None:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+    try:
+        if bool(pd.isna(value)):
+            return None
+    except (TypeError, ValueError):
+        pass
+    text = str(value).strip()
+    if not text or text in {"-", "—"}:
+        return None
+    matched = _UNIT_ZONA_BY_CASEFOLD.get(text.casefold())
+    if matched is None:
+        raise ValueError(
+            f"Invalid Zona value: '{text}'. Allowed values: Perintis, Berkembang, Mapan, Strategis."
+        )
+    return matched
 
 
 def normalize_unit_kerja_name(value: Any) -> str:
@@ -77,6 +98,7 @@ def _serialize_unit(row: UnitStandard) -> dict[str, Any]:
         "longitude": row.longitude,
         "total_standard": row.total_standard,
         "staff_standard": row.staff_standard,
+        "zona": row.zona,
         "is_active": bool(row.is_active),
         "updated_by": row.updated_by,
         "updated_at": row.updated_at,
@@ -209,8 +231,12 @@ def bulk_update_unit_standards(
         row = by_id.get(item["id"])
         if row is None:
             raise ValueError(f"Unit standard ID {item['id']} not found.")
-        row.total_standard = item["total_standard"]
-        row.staff_standard = item["staff_standard"]
+        if "total_standard" in item:
+            row.total_standard = item["total_standard"]
+        if "staff_standard" in item:
+            row.staff_standard = item["staff_standard"]
+        if "zona" in item:
+            row.zona = normalize_unit_zona(item["zona"])
         row.updated_by = username
         row.updated_at = now
     db.commit()
@@ -269,6 +295,7 @@ def export_unit_standards_template(db: Session) -> BytesIO:
             "Region": unit["region"] or "",
             "Total Standard": unit["total_standard"],
             "Staff Standard (Es. 5,7,8,9,10)": unit["staff_standard"],
+            "Zona": unit["zona"] or "",
         }
         for unit in data["units"]
     ]
@@ -307,9 +334,10 @@ def import_unit_standards_file(
         or normalized_cols.get("standarstaf")
         or normalized_cols.get("standarpelaksana")
     )
-    if unit_col is None or (total_col is None and staff_col is None):
+    zona_col = normalized_cols.get("zona") or normalized_cols.get("zonaunit")
+    if unit_col is None or (total_col is None and staff_col is None and zona_col is None):
         raise ValueError(
-            "File must contain 'Unit Kerja' and at least one of 'Total Standard' or 'Staff Standard'."
+            "File must contain 'Unit Kerja' and at least one of 'Total Standard', 'Staff Standard', or 'Zona'."
         )
 
     existing_by_name = {
@@ -328,6 +356,7 @@ def import_unit_standards_file(
             continue
         total_val = _clean_int_or_none(row[total_col]) if total_col else None
         staff_val = _clean_int_or_none(row[staff_col]) if staff_col else None
+        zona_val = normalize_unit_zona(row[zona_col]) if zona_col else None
 
         existing = existing_by_name.get(unit_name.casefold())
         if existing is None:
@@ -335,6 +364,7 @@ def import_unit_standards_file(
                 unit_name=unit_name,
                 total_standard=total_val,
                 staff_standard=staff_val,
+                zona=zona_val,
                 updated_by=username,
                 updated_at=now,
             )
@@ -346,6 +376,8 @@ def import_unit_standards_file(
                 existing.total_standard = total_val
             if staff_col is not None:
                 existing.staff_standard = staff_val
+            if zona_col is not None:
+                existing.zona = zona_val
             existing.updated_by = username
             existing.updated_at = now
             updated_count += 1

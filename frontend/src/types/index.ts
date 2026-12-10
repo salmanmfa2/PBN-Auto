@@ -453,6 +453,8 @@ export interface CleaningMethodRecommendation {
   reason: string;
 }
 
+export type UnitZona = 'Perintis' | 'Berkembang' | 'Mapan' | 'Strategis';
+
 export interface PbnDashboardFilters {
   age_min?: number;
   age_max?: number;
@@ -464,6 +466,8 @@ export interface PbnDashboardFilters {
   region: string[];
   unit: string[];
   rumpun: string[];
+  zona?: string[];
+  unit_region?: string[];
 }
 
 export interface PbnDashboardCount {
@@ -508,6 +512,8 @@ export interface PbnDashboardResponse {
     region: string[];
     unit: string[];
     rumpun: string[];
+    zona?: string[];
+    unit_region?: string[];
   };
 }
 
@@ -585,6 +591,7 @@ export interface UnitStandardItem {
   longitude: number | null;
   total_standard: number | null;
   staff_standard: number | null;
+  zona?: UnitZona | null;
   is_active?: boolean;
   updated_by: string | null;
   updated_at: string | null;
@@ -621,6 +628,7 @@ export interface PbnAbkUnitItem {
   staff_fulfillment_pct: number | null;
   retiring_1y_total: number;
   retiring_1y_staff: number;
+  zona?: UnitZona | null;
   is_active?: boolean;
 }
 
@@ -642,6 +650,116 @@ export interface PbnAbkMapResponse {
   sheet_name: string;
   summary: PbnAbkMapSummary;
   units: PbnAbkUnitItem[];
+}
+
+export interface AbkMutationSimulationSummary {
+  id: number;
+  name: string;
+  description: string | null;
+  item_count: number;
+  is_finalized: boolean;
+  has_pending_changes: boolean;
+  finalized_by: string | null;
+  finalized_at: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AbkMutationSimulationListResponse {
+  simulations: AbkMutationSimulationSummary[];
+}
+
+export interface AbkMutationSimulationItem {
+  id: number;
+  simulation_id: number;
+  nip: string;
+  employee_name: string;
+  source_unit_name: string | null;
+  target_unit_id: number | null;
+  target_unit_name: string;
+  eselon_label: string | null;
+  is_staff: boolean;
+  is_retiring_1y: boolean;
+  found_in_source: boolean;
+  is_same_unit: boolean;
+  notes: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface AbkMutationImpactedUnit {
+  unit_id: number | null;
+  unit_name: string;
+  kode_unit: string | null;
+  unit_type: string | null;
+  kelas: string | null;
+  provinsi: string | null;
+  region: string | null;
+  is_active: boolean;
+  total_standard: number | null;
+  staff_standard: number | null;
+  before_total_bezetting: number;
+  after_total_bezetting: number;
+  before_staff_bezetting: number;
+  after_staff_bezetting: number;
+  before_retiring_1y_total: number;
+  after_retiring_1y_total: number;
+  before_retiring_1y_staff: number;
+  after_retiring_1y_staff: number;
+  incoming_total: number;
+  outgoing_total: number;
+  incoming_staff: number;
+  outgoing_staff: number;
+}
+
+export interface AbkMutationSimulationDetailResponse {
+  id: number;
+  name: string;
+  description: string | null;
+  is_finalized: boolean;
+  has_pending_changes: boolean;
+  finalized_by: string | null;
+  finalized_at: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+  items: AbkMutationSimulationItem[];
+  impacted_units: AbkMutationImpactedUnit[];
+  effective_moves_count: number;
+  unresolved_count: number;
+}
+
+export interface AbkMutationEmployeeLookupItem {
+  nip: string;
+  name: string;
+  unit_name: string;
+  eselon_label: string | null;
+  is_staff: boolean;
+  is_retiring_1y: boolean;
+}
+
+export interface AbkMutationEmployeeLookupResponse {
+  employees: AbkMutationEmployeeLookupItem[];
+}
+
+export interface AbkMutationImportRowError {
+  row_number: number;
+  nip: string | null;
+  target_unit: string | null;
+  reason: string;
+}
+
+export interface AbkMutationImportResponse {
+  mode: 'append' | 'replace';
+  total_rows: number;
+  added_count: number;
+  updated_count: number;
+  skipped_count: number;
+  errors: AbkMutationImportRowError[];
+  simulation: AbkMutationSimulationDetailResponse;
 }
 
 export type PbnDownloadColumnGroup = 'source' | 'location' | 'ref_keys';

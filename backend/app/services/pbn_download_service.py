@@ -29,6 +29,7 @@ LOCATION_REFERENCE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("ref_abk:longitude", "Ref Lokasi · Longitude", "longitude"),
     ("ref_abk:total_standard", "Ref Lokasi · Standar ABK Total", "total_standard"),
     ("ref_abk:staff_standard", "Ref Lokasi · Standar ABK Staf", "staff_standard"),
+    ("ref_abk:zona", "Ref Lokasi · Zona Unit", "zona"),
 )
 
 REF_KEY_DEFINITIONS: tuple[tuple[str, str, str, str, str], ...] = (
@@ -115,12 +116,16 @@ def _build_column_catalog(source: pd.DataFrame) -> list[dict[str, Any]]:
     return columns
 
 
-def get_download_columns(filters: PbnDashboardFilters) -> dict[str, Any]:
+def get_download_columns(
+    filters: PbnDashboardFilters,
+    db: Session | None = None,
+) -> dict[str, Any]:
     original_source = pbn_dashboard_repository.load_pbnopen_source()
     filtered = pbn_dashboard_service._filter_dashboard_data(
         original_source,
         filters,
         "fetch_pbnopen",
+        db=db,
     )
     return {
         "dataset_id": "pbncleaner.fetch_pbnopen",
@@ -198,6 +203,7 @@ def export_pbnopen_dataset(
             original_source,
             request.filters,
             "fetch_pbnopen",
+            db=db,
         )
         export_source = filtered.source
 

@@ -6,10 +6,11 @@ from numbers import Real
 from typing import Any, NamedTuple
 
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.history_db import engine
+from app.models.unit_standard import UnitStandard
 from app.repositories import pbn_dashboard_repository
 from app.schemas.pbn_dashboard import PbnDashboardFilters
 from app.services import unit_standard_service
@@ -29,6 +30,42 @@ COLUMN_ALIASES = {
 }
 
 RETIREMENT_60_ESELON_IDS = frozenset({2, 11})
+UNSET_ZONA_LABEL = "Belum Diatur"
+
+
+def _load_unit_zona_by_name(db: Any) -> dict[str, str | None]:
+    if db is None:
+        return {}
+    try:
+        unit_standard_service.ensure_unit_locations_seeded(db)
+        rows = db.execute(select(UnitStandard.unit_name, UnitStandard.zona)).all()
+    except SQLAlchemyError:
+        return {}
+    return {
+        str(unit_name).casefold(): zona
+        for unit_name, zona in rows
+        if unit_name
+    }
+
+
+def _load_unit_region_by_name(db: Any) -> dict[str, str | None]:
+    if db is None:
+        return {}
+    try:
+        unit_standard_service.ensure_unit_locations_seeded(db)
+        rows = db.execute(select(UnitStandard.unit_name, UnitStandard.region)).all()
+    except SQLAlchemyError:
+        return {}
+    return {
+        str(unit_name).casefold(): (str(region).strip() if region else None)
+        for unit_name, region in rows
+        if unit_name
+    }
+
+
+def _available_unit_regions(db: Any) -> list[str]:
+    region_map = _load_unit_region_by_name(db)
+    return sorted({region for region in region_map.values() if region}, key=str.casefold)
 
 AGE_GROUPS = ("<20 Th", "20 - 30 Th", "31 - 40 Th", "41 - 50 Th", "51+ Th", "Tidak diketahui")
 
@@ -395,6 +432,7 @@ def _filter_dashboard_data(
     filters: PbnDashboardFilters,
     sheet_name: str,
     today: date | None = None,
+    db: Any = None,
 ) -> FilteredDashboardData:
     original_source = source
     columns = _resolve_columns(source)
@@ -437,6 +475,46 @@ def _filter_dashboard_data(
             source = source.loc[values.isin(selected_values)]
             ages = ages.loc[source.index]
             tenure = tenure.loc[source.index]
+
+    if filters.zona:
+        unit_col = next(
+            (
+                col
+                for col in source.columns
+                if _normalize_column_name(col) == "unitkerja"
+            ),
+            None,
+        ) or columns["unit"]
+        unit_zona_map = _load_unit_zona_by_name(db)
+        row_zonas = source[unit_col].map(
+            lambda value: unit_zona_map.get(
+                unit_standard_service.normalize_unit_kerja_name(value).casefold()
+            )
+            or UNSET_ZONA_LABEL
+        )
+        source = source.loc[row_zonas.isin(filters.zona)]
+        ages = ages.loc[source.index]
+        tenure = tenure.loc[source.index]
+
+    if filters.unit_region:
+        unit_col = next(
+            (
+                col
+                for col in source.columns
+                if _normalize_column_name(col) == "unitkerja"
+            ),
+            None,
+        ) or columns["unit"]
+        unit_region_map = _load_unit_region_by_name(db)
+        row_regions = source[unit_col].map(
+            lambda value: unit_region_map.get(
+                unit_standard_service.normalize_unit_kerja_name(value).casefold()
+            )
+            or UNSET_ZONA_LABEL
+        )
+        source = source.loc[row_regions.isin(filters.unit_region)]
+        ages = ages.loc[source.index]
+        tenure = tenure.loc[source.index]
 
     name_query = filters.name.strip().casefold()
     if name_query:
@@ -493,6 +571,7 @@ def build_pbn_dashboard(
 def build_pbnopen_dashboard(
     filters: PbnDashboardFilters,
     today: date | None = None,
+    db: Any = None,
 ) -> dict[str, Any]:
     source = pbn_dashboard_repository.load_pbnopen_source()
     data = _filter_dashboard_data(
@@ -500,11 +579,13 @@ def build_pbnopen_dashboard(
         filters,
         "fetch_pbnopen",
         today,
+        db=db,
     )
     return _build_dashboard_result(
         data,
         "pbncleaner.fetch_pbnopen",
         today or date.today(),
+        db=db,
     )
 
 
@@ -512,6 +593,7 @@ def _build_dashboard_result(
     data: FilteredDashboardData,
     dataset_id: str,
     today: date | None = None,
+    db: Any = None,
 ) -> dict[str, Any]:
     source = data.source
     columns = data.columns
@@ -575,6 +657,16 @@ def _build_dashboard_result(
             "rumpun": _available_values(
                 data.original_source,
                 columns["education_group"],
+            ),
+            "zona": (
+                [*unit_standard_service.UNIT_ZONA_VALUES, UNSET_ZONA_LABEL]
+                if dataset_id == "pbncleaner.fetch_pbnopen"
+                else []
+            ),
+            "unit_region": (
+                _available_unit_regions(db)
+                if dataset_id == "pbncleaner.fetch_pbnopen"
+                else []
             ),
         },
     }
@@ -651,6 +743,7 @@ def get_pbn_dashboard_people(
 def get_pbnopen_dashboard_people(
     filters: PbnDashboardFilters,
     today: date | None = None,
+    db: Any = None,
 ) -> dict[str, Any]:
     original_source = pbn_dashboard_repository.load_pbnopen_source()
     data = _filter_dashboard_data(
@@ -658,6 +751,7 @@ def get_pbnopen_dashboard_people(
         filters,
         "fetch_pbnopen",
         today,
+        db=db,
     )
     return _build_dashboard_people_result(
         data.source,
@@ -711,6 +805,7 @@ def get_pbnopen_retirement_people(
     filters: PbnDashboardFilters,
     today: date | None = None,
     horizon_months: int = 3,
+    db: Any = None,
 ) -> dict[str, Any]:
     if not 1 <= horizon_months <= 120:
         raise ValueError("Retirement horizon must be between 1 and 120 months.")
@@ -721,6 +816,7 @@ def get_pbnopen_retirement_people(
         filters,
         "fetch_pbnopen",
         effective_today,
+        db=db,
     )
     resolved, _ = _resolve_alias_columns(data.source, RETIREMENT_COLUMN_ALIASES)
     matches = _iter_nearing_retirement_rows(
@@ -756,6 +852,7 @@ def get_pbnopen_retirement_people(
 def get_pbnopen_rotation_people(
     filters: PbnDashboardFilters,
     today: date | None = None,
+    db: Any = None,
 ) -> dict[str, Any]:
     effective_today = today or date.today()
     original_source = pbn_dashboard_repository.load_pbnopen_source()
@@ -764,6 +861,7 @@ def get_pbnopen_rotation_people(
         filters,
         "fetch_pbnopen",
         effective_today,
+        db=db,
     )
     resolved, _ = _resolve_alias_columns(data.source, RETIREMENT_COLUMN_ALIASES)
     tmt_column = data.columns["tmt_jabatan"]
@@ -867,6 +965,7 @@ def get_pbnopen_abk_map(
         filters,
         "fetch_pbnopen",
         effective_today,
+        db=db,
     )
     source = data.source
     standards_data = unit_standard_service.list_unit_standards(db)
@@ -975,7 +1074,16 @@ def get_pbnopen_abk_map(
     mapped_units = 0
     active_unit_count = 0
 
+    selected_zona_set = set(filters.zona) if filters.zona else None
+    selected_unit_region_set = set(filters.unit_region) if filters.unit_region else None
+
     for std_unit in standards_data["units"]:
+        unit_zona = std_unit.get("zona")
+        if selected_zona_set is not None and (unit_zona or UNSET_ZONA_LABEL) not in selected_zona_set:
+            continue
+        unit_region = std_unit.get("region")
+        if selected_unit_region_set is not None and (unit_region or UNSET_ZONA_LABEL) not in selected_unit_region_set:
+            continue
         key = std_unit["unit_name"].casefold()
         bucket = counts_by_unit.get(key, {"total": 0, "staff": 0, "ret_total": 0, "ret_staff": 0})
         total_bez = bucket["total"]
@@ -1016,6 +1124,7 @@ def get_pbnopen_abk_map(
                 "staff_fulfillment_pct": _pct_or_none(staff_bez, staff_std),
                 "retiring_1y_total": bucket["ret_total"],
                 "retiring_1y_staff": bucket["ret_staff"],
+                "zona": unit_zona,
                 "is_active": is_active,
             }
         )

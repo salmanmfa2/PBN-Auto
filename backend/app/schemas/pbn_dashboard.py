@@ -14,6 +14,8 @@ class PbnDashboardFilters(BaseModel):
     region: list[str] = Field(default_factory=list)
     unit: list[str] = Field(default_factory=list)
     rumpun: list[str] = Field(default_factory=list)
+    zona: list[str] = Field(default_factory=list)
+    unit_region: list[str] = Field(default_factory=list)
     
 
 class PbnDashboardCount(BaseModel):
@@ -35,6 +37,8 @@ class PbnDashboardAvailableFilters(BaseModel):
     region: list[str]
     unit: list[str]
     rumpun: list[str]
+    zona: list[str] = Field(default_factory=list)
+    unit_region: list[str] = Field(default_factory=list)
 
 
 class PbnRetirementBreakdownItem(BaseModel):
@@ -125,6 +129,7 @@ class PbnAbkUnitItem(BaseModel):
     staff_fulfillment_pct: float | None = None
     retiring_1y_total: int
     retiring_1y_staff: int
+    zona: Literal["Perintis", "Berkembang", "Mapan", "Strategis"] | None = None
     is_active: bool = True
 
 

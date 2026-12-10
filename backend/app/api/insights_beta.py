@@ -41,9 +41,12 @@ router = APIRouter(
 
 @router.post("/insights/pbn/database/dashboard", response_model=PbnDashboardResponse)
 @router.post("/insights-beta/pbn/dashboard", response_model=PbnDashboardResponse, include_in_schema=False)
-def get_pbnopen_dashboard(filters: PbnDashboardFilters):
+def get_pbnopen_dashboard(
+    filters: PbnDashboardFilters,
+    db: Session = Depends(get_history_db),
+):
     try:
-        return build_pbnopen_dashboard(filters)
+        return build_pbnopen_dashboard(filters, db=db)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -60,6 +63,16 @@ def _forbid_visitor_restricted_insight_data(
         )
 
 
+def _require_download_data_access(
+    user: User | None = Depends(get_optional_current_user),
+) -> None:
+    if user is None or user.auth_level not in (2, 3, 4):
+        raise HTTPException(
+            status_code=403,
+            detail="Download Data is disabled for Guest, Visitor, and Level 1 accounts.",
+        )
+
+
 @router.post(
     "/insights/pbn/database/dashboard/people",
     response_model=PbnDashboardPeopleResponse,
@@ -71,9 +84,12 @@ def _forbid_visitor_restricted_insight_data(
     include_in_schema=False,
     dependencies=[Depends(_forbid_visitor_restricted_insight_data)],
 )
-def get_pbnopen_dashboard_people_endpoint(filters: PbnDashboardFilters):
+def get_pbnopen_dashboard_people_endpoint(
+    filters: PbnDashboardFilters,
+    db: Session = Depends(get_history_db),
+):
     try:
-        return get_pbnopen_dashboard_people(filters)
+        return get_pbnopen_dashboard_people(filters, db=db)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -92,9 +108,10 @@ def get_pbnopen_dashboard_people_endpoint(filters: PbnDashboardFilters):
 def get_pbnopen_retirement_people_endpoint(
     filters: PbnDashboardFilters,
     horizon_months: int = 3,
+    db: Session = Depends(get_history_db),
 ):
     try:
-        return get_pbnopen_retirement_people(filters, horizon_months=horizon_months)
+        return get_pbnopen_retirement_people(filters, horizon_months=horizon_months, db=db)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -110,9 +127,12 @@ def get_pbnopen_retirement_people_endpoint(
     response_model=PbnDashboardRotationPeopleResponse,
     include_in_schema=False,
 )
-def get_pbnopen_rotation_people_endpoint(filters: PbnDashboardFilters):
+def get_pbnopen_rotation_people_endpoint(
+    filters: PbnDashboardFilters,
+    db: Session = Depends(get_history_db),
+):
     try:
-        return get_pbnopen_rotation_people(filters)
+        return get_pbnopen_rotation_people(filters, db=db)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -143,11 +163,14 @@ def get_pbnopen_abk_map_endpoint(
 @router.post(
     "/insights/pbn/database/download/columns",
     response_model=PbnDownloadColumnsResponse,
-    dependencies=[Depends(_forbid_visitor_restricted_insight_data)],
+    dependencies=[Depends(_require_download_data_access)],
 )
-def get_pbnopen_download_columns_endpoint(filters: PbnDashboardFilters):
+def get_pbnopen_download_columns_endpoint(
+    filters: PbnDashboardFilters,
+    db: Session = Depends(get_history_db),
+):
     try:
-        return get_download_columns(filters)
+        return get_download_columns(filters, db=db)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -156,7 +179,7 @@ def get_pbnopen_download_columns_endpoint(filters: PbnDashboardFilters):
 
 @router.post(
     "/insights/pbn/database/download",
-    dependencies=[Depends(_forbid_visitor_restricted_insight_data)],
+    dependencies=[Depends(_require_download_data_access)],
 )
 def download_pbnopen_dataset_endpoint(
     request: PbnDownloadRequest,

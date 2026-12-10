@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -208,3 +209,51 @@ class MenuAccessTests(unittest.TestCase):
             json={"filters": {}, "columns": ["nip"], "format": "csv"},
         )
         self.assertEqual(download_response.status_code, 403)
+
+    def test_insight_hub_download_disabled_for_guest_and_level_1_but_allowed_for_level_2_and_3(self) -> None:
+        current_user: SimpleNamespace | None = None
+        app.dependency_overrides[get_optional_current_user] = lambda: current_user
+
+        # Guest (unauthenticated -> None) and Level 1 and Level 5 are blocked
+        for candidate in (
+            None,
+            SimpleNamespace(auth_level=1, user="user1", name="Level 1"),
+            SimpleNamespace(auth_level=5, user="guestkinerja", name="Visitor"),
+        ):
+            current_user = candidate
+            cols_resp = self.client.post("/insights/pbn/database/download/columns", json={})
+            self.assertEqual(cols_resp.status_code, 403)
+            dl_resp = self.client.post(
+                "/insights/pbn/database/download",
+                json={"filters": {}, "columns": ["src:NIP"], "format": "csv"},
+            )
+            self.assertEqual(dl_resp.status_code, 403)
+
+        # Level 2 and Level 3 are allowed
+        fake_columns = {
+            "dataset_id": "pbncleaner.fetch_pbnopen",
+            "sheet_name": "fetch_pbnopen",
+            "total_rows": 1,
+            "unfiltered_rows": 1,
+            "columns": [],
+        }
+        with (
+            patch("app.api.insights_beta.get_download_columns", return_value=fake_columns),
+            patch(
+                "app.api.insights_beta.export_pbnopen_dataset",
+                return_value=(b"NIP\n1\n", "text/csv; charset=utf-8", "insight-hub-dataset.csv"),
+            ),
+        ):
+            for allowed_level in (2, 3):
+                current_user = SimpleNamespace(
+                    auth_level=allowed_level,
+                    user=f"user{allowed_level}",
+                    name=f"Level {allowed_level}",
+                )
+                cols_resp = self.client.post("/insights/pbn/database/download/columns", json={})
+                self.assertEqual(cols_resp.status_code, 200)
+                dl_resp = self.client.post(
+                    "/insights/pbn/database/download",
+                    json={"filters": {}, "columns": ["src:NIP"], "format": "csv"},
+                )
+                self.assertEqual(dl_resp.status_code, 200)

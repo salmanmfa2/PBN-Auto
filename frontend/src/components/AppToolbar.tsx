@@ -50,6 +50,15 @@ const themeOptions: Array<{
 
 const PATCH_NOTES = [
   {
+    version: '1.7.3',
+    label: '1.7.3',
+    items: [
+      'Insight Hub — Simulasi Mutasi SDM (Standardisasi Unit): skenario bersama berbasis database dengan alur Draft, Finalisasi, dan Kembalikan ke Finalisasi Terakhir, antarmuka 4 tab (Daftar Mutasi, Ringkasan Dampak, Peta Sebelum & Sesudah, Info Skenario), popup Tambah Manual (pencarian multi-kata kunci Nama Gelar/NIP/Unit dengan tombol Cari, dropdown Unit Tujuan searchable, dan Antrean Mutasi multi-pegawai), serta popup Upload Excel (template + impor Append/Replace).',
+      'Peta Standardisasi Unit: filter wilayah (Indonesia, Sumatera, Jawa, Kalimantan, Sulawesi, Bali & Nusra, Maluku & Papua) kini otomatis menyaring seluruh 5 kartu ringkasan, penanda peta, dan tabel daftar unit, serta menambahkan tombol Download PNG dengan pilihan Mode Gelap (Dark) atau Mode Terang (Light) sesuai filter aktif.',
+      'Penyempurnaan Light Mode: memperbaiki kontras tombol, header kolom tabel, dan panel di Insight Hub (termasuk Simulasi Mutasi), backdrop dan kartu pada Landing Page, serta tabel dan tombol filter pada Analisis Kinerja (Unit Eselon II & Daftar Pegawai).',
+    ],
+  },
+  {
     version: '1.7.2',
     label: '1.7.2',
     items: [
@@ -308,7 +317,7 @@ export function AppToolbar() {
   const [sessionRemainingSeconds, setSessionRemainingSeconds] = useState<number | null>(null);
   const [sessionRefreshing, setSessionRefreshing] = useState(false);
   const [activeDialog, setActiveDialog] = useState<ToolbarDialog>(null);
-  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.2');
+  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.3');
   const [apiTestState, setApiTestState] = useState<ApiTestState>('idle');
   const [apiDiagnostics, setApiDiagnostics] = useState<apiClient.ApiDiagnostic[]>([]);
   const [apiElapsedMs, setApiElapsedMs] = useState<number | null>(null);
@@ -891,10 +900,10 @@ export function AppToolbar() {
               </ToolbarActionButton>
 
               <ToolbarActionButton
-                tooltip="Patch Notes (v1.7.2)"
+                tooltip="Patch Notes (v1.7.3)"
                 ariaLabel="Buka Patch Notes"
                 onClick={() => {
-                  setSelectedPatchVersion('1.7.2');
+                  setSelectedPatchVersion('1.7.3');
                   setActiveDialog('patch');
                 }}
               >

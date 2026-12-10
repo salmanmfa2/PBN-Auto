@@ -24,6 +24,11 @@ import type {
   StoredDatasetRun,
   CleaningMethodRecommendation,
   PbnAbkMapResponse,
+  AbkMutationEmployeeLookupResponse,
+  AbkMutationImportResponse,
+  AbkMutationSimulationDetailResponse,
+  AbkMutationSimulationListResponse,
+  AbkMutationSimulationSummary,
   PbnDashboardFilters,
   PbnDashboardPeopleResponse,
   PbnDashboardResponse,
@@ -34,6 +39,7 @@ import type {
   UnitStandardImportResponse,
   UnitStandardItem,
   UnitStandardListResponse,
+  UnitZona,
   PltPlhMonitoringRecord,
   PltPlhEmployeeOption,
   PltPlhRecordFields,
@@ -1381,6 +1387,143 @@ export async function getPbnOpenDatabaseAbkMap(
   return data;
 }
 
+export async function listAbkMutationSimulations(): Promise<AbkMutationSimulationListResponse> {
+  const { data } = await api.get<AbkMutationSimulationListResponse>(
+    '/insights/pbn/database/abk-simulations'
+  );
+  return data;
+}
+
+export async function createAbkMutationSimulation(payload: {
+  name: string;
+  description?: string | null;
+}): Promise<AbkMutationSimulationSummary> {
+  const { data } = await api.post<AbkMutationSimulationSummary>(
+    '/insights/pbn/database/abk-simulations',
+    payload
+  );
+  return data;
+}
+
+export async function updateAbkMutationSimulation(
+  simulationId: number,
+  payload: { name?: string; description?: string | null }
+): Promise<AbkMutationSimulationSummary> {
+  const { data } = await api.patch<AbkMutationSimulationSummary>(
+    `/insights/pbn/database/abk-simulations/${simulationId}`,
+    payload
+  );
+  return data;
+}
+
+export async function deleteAbkMutationSimulation(simulationId: number): Promise<void> {
+  await api.delete(`/insights/pbn/database/abk-simulations/${simulationId}`);
+}
+
+export async function finalizeAbkMutationSimulation(
+  simulationId: number
+): Promise<AbkMutationSimulationDetailResponse> {
+  const { data } = await api.post<AbkMutationSimulationDetailResponse>(
+    `/insights/pbn/database/abk-simulations/${simulationId}/finalize`
+  );
+  return data;
+}
+
+export async function revertAbkMutationSimulation(
+  simulationId: number
+): Promise<AbkMutationSimulationDetailResponse> {
+  const { data } = await api.post<AbkMutationSimulationDetailResponse>(
+    `/insights/pbn/database/abk-simulations/${simulationId}/revert`
+  );
+  return data;
+}
+
+export async function getAbkMutationSimulationDetail(
+  simulationId: number
+): Promise<AbkMutationSimulationDetailResponse> {
+  const { data } = await api.get<AbkMutationSimulationDetailResponse>(
+    `/insights/pbn/database/abk-simulations/${simulationId}`
+  );
+  return data;
+}
+
+export async function searchAbkMutationEmployees(
+  query: string,
+  limit = 30
+): Promise<AbkMutationEmployeeLookupResponse> {
+  const { data } = await api.get<AbkMutationEmployeeLookupResponse>(
+    '/insights/pbn/database/abk-simulations/employee-lookup',
+    { params: { q: query, limit } }
+  );
+  return data;
+}
+
+export async function upsertAbkMutationSimulationItem(
+  simulationId: number,
+  payload: {
+    nip: string;
+    target_unit_id?: number | null;
+    target_unit_name?: string | null;
+    notes?: string | null;
+  }
+): Promise<AbkMutationSimulationDetailResponse> {
+  const { data } = await api.post<AbkMutationSimulationDetailResponse>(
+    `/insights/pbn/database/abk-simulations/${simulationId}/items`,
+    payload
+  );
+  return data;
+}
+
+export async function bulkUpsertAbkMutationSimulationItems(
+  simulationId: number,
+  items: Array<{
+    nip: string;
+    target_unit_id?: number | null;
+    target_unit_name?: string | null;
+    notes?: string | null;
+  }>
+): Promise<AbkMutationSimulationDetailResponse> {
+  const { data } = await api.post<AbkMutationSimulationDetailResponse>(
+    `/insights/pbn/database/abk-simulations/${simulationId}/items/bulk`,
+    { items }
+  );
+  return data;
+}
+
+export async function deleteAbkMutationSimulationItem(
+  simulationId: number,
+  itemId: number
+): Promise<AbkMutationSimulationDetailResponse> {
+  const { data } = await api.delete<AbkMutationSimulationDetailResponse>(
+    `/insights/pbn/database/abk-simulations/${simulationId}/items/${itemId}`
+  );
+  return data;
+}
+
+export async function downloadAbkMutationSimulationTemplate(): Promise<Blob> {
+  const { data } = await api.get<Blob>(
+    '/insights/pbn/database/abk-simulations/template',
+    { responseType: 'blob' }
+  );
+  return data;
+}
+
+export async function importAbkMutationSimulationExcel(
+  simulationId: number,
+  file: File,
+  mode: 'append' | 'replace' = 'append'
+): Promise<AbkMutationImportResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('mode', mode);
+  const { data } = await api.post<AbkMutationImportResponse>(
+    `/insights/pbn/database/abk-simulations/${simulationId}/import`,
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  );
+  return data;
+}
+
 export async function getPbnOpenDownloadColumns(
   filters: PbnDashboardFilters
 ): Promise<PbnDownloadColumnsResponse> {
@@ -1427,7 +1570,7 @@ export async function listUnitStandards(): Promise<UnitStandardListResponse> {
 }
 
 export async function bulkUpdateUnitStandards(
-  items: Array<{ id: number; total_standard: number | null; staff_standard: number | null }>
+  items: Array<{ id: number; total_standard: number | null; staff_standard: number | null; zona?: UnitZona | null }>
 ): Promise<UnitStandardListResponse> {
   const { data } = await api.put<UnitStandardListResponse>('/admin/unit-standards/bulk', { items });
   return data;

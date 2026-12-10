@@ -210,3 +210,139 @@ class UnitStandardsTests(unittest.TestCase):
         self.assertEqual(abk_map["summary"]["overall_total_bezetting"], 0)
         aceh_map = next(u for u in abk_map["units"] if u["id"] == aceh["id"])
         self.assertFalse(aceh_map["is_active"])
+
+    def test_zona_bulk_update_validation_and_template_roundtrip(self) -> None:
+        unit_standard_service.seed_unit_locations(self.db)
+        listed = unit_standard_service.list_unit_standards(self.db)
+        aceh = next(u for u in listed["units"] if u["unit_name"] == "Kanwil DJPb Prov. Aceh")
+
+        updated = unit_standard_service.bulk_update_unit_standards(
+            self.db,
+            [{"id": aceh["id"], "total_standard": 40, "staff_standard": 25, "zona": "Perintis"}],
+            "admin_test",
+        )
+        aceh_updated = next(u for u in updated["units"] if u["id"] == aceh["id"])
+        self.assertEqual(aceh_updated["zona"], "Perintis")
+
+        # Omitting zona preserves existing zona
+        preserved = unit_standard_service.bulk_update_unit_standards(
+            self.db,
+            [{"id": aceh["id"], "total_standard": 42, "staff_standard": 25}],
+            "admin_test",
+        )
+        aceh_preserved = next(u for u in preserved["units"] if u["id"] == aceh["id"])
+        self.assertEqual(aceh_preserved["zona"], "Perintis")
+        self.assertEqual(aceh_preserved["total_standard"], 42)
+
+        # Explicitly sending zona=None clears it
+        cleared = unit_standard_service.bulk_update_unit_standards(
+            self.db,
+            [{"id": aceh["id"], "zona": None}],
+            "admin_test",
+        )
+        aceh_cleared = next(u for u in cleared["units"] if u["id"] == aceh["id"])
+        self.assertIsNone(aceh_cleared["zona"])
+
+        with self.assertRaises(ValueError):
+            unit_standard_service.bulk_update_unit_standards(
+                self.db,
+                [{"id": aceh["id"], "zona": "InvalidZona"}],
+                "admin_test",
+            )
+
+        from io import BytesIO
+        template_bytes = unit_standard_service.export_unit_standards_template(self.db).getvalue()
+        df = pd.read_excel(BytesIO(template_bytes))
+        self.assertIn("Zona", df.columns)
+        df.loc[df["Unit Kerja"] == "KPPN Banda Aceh (A1)", "Zona"] = "Strategis"
+        buf = BytesIO()
+        df.to_excel(buf, index=False)
+
+        imported = unit_standard_service.import_unit_standards_file(
+            self.db,
+            buf.getvalue(),
+            "standar_zona.xlsx",
+            "admin_import",
+        )
+        banda = next(u for u in imported["units"] if u["unit_name"] == "KPPN Banda Aceh (A1)")
+        self.assertEqual(banda["zona"], "Strategis")
+
+    def test_abk_map_includes_zona_and_filters_by_zona(self) -> None:
+        unit_standard_service.seed_unit_locations(self.db)
+        listed = unit_standard_service.list_unit_standards(self.db)
+        aceh = next(u for u in listed["units"] if u["unit_name"] == "Kanwil DJPb Prov. Aceh")
+        banda = next(u for u in listed["units"] if u["unit_name"] == "KPPN Banda Aceh (A1)")
+        unit_standard_service.bulk_update_unit_standards(
+            self.db,
+            [
+                {"id": aceh["id"], "total_standard": 10, "staff_standard": 5, "zona": "Perintis"},
+                {"id": banda["id"], "total_standard": 10, "staff_standard": 5, "zona": "Mapan"},
+            ],
+            "admin_test",
+        )
+
+        source = pd.DataFrame({
+            "Nama Gelar": ["Peg 1", "Peg 2"],
+            "NIP": ["1", "2"],
+            "Unit Kerja": ["Kanwil DJPb Prov. Aceh", "KPPN Banda Aceh (A1)"],
+            "Unit Eselon II": ["Kanwil Aceh", "Kanwil Aceh"],
+            "Eselon": ["Pelaksana", "Pelaksana"],
+            "Eselon ID": [8, 8],
+            "Tanggal Lahir": ["01/01/1990", "01/01/1991"],
+            "Sex": ["M", "F"],
+            "Usia (th.)": [36, 35],
+            "TMT Jabatan": ["01/01/2020", "01/01/2020"],
+            "Pendidikan Terakhir (Short)": ["S1", "S1"],
+            "Rumpun Pdd Terakhir": ["Ekonomi", "Ekonomi"],
+            "Region Homebase": ["Sumatera", "Sumatera"],
+            "Agama": ["Islam", "Islam"],
+        })
+
+        with patch("app.repositories.pbn_dashboard_repository.load_pbnopen_source", return_value=source):
+            abk_map = pbn_dashboard_service.get_pbnopen_abk_map(
+                PbnDashboardFilters(zona=["Perintis"]),
+                self.db,
+                today=date(2026, 10, 19),
+            )
+
+        self.assertEqual(len(abk_map["units"]), 1)
+        self.assertEqual(abk_map["units"][0]["unit_name"], "Kanwil DJPb Prov. Aceh")
+        self.assertEqual(abk_map["units"][0]["zona"], "Perintis")
+        self.assertEqual(abk_map["summary"]["overall_total_bezetting"], 1)
+        self.assertEqual(abk_map["summary"]["total_units"], 1)
+
+    def test_abk_map_filters_by_unit_region(self) -> None:
+        unit_standard_service.seed_unit_locations(self.db)
+        listed = unit_standard_service.list_unit_standards(self.db)
+        aceh = next(u for u in listed["units"] if u["unit_name"] == "Kanwil DJPb Prov. Aceh")
+        unit_standard_service.bulk_update_unit_standards(
+            self.db,
+            [{"id": aceh["id"], "total_standard": 10, "staff_standard": 5}],
+            "admin_test",
+        )
+        source = pd.DataFrame({
+            "Nama Gelar": ["Peg 1", "Peg 2"],
+            "NIP": ["1", "2"],
+            "Unit Kerja": ["Kanwil DJPb Prov. Aceh", "KPPN Jakarta I (A1)"],
+            "Unit Eselon II": ["Kanwil Aceh", "Kanwil Jakarta"],
+            "Eselon": ["Pelaksana", "Pelaksana"],
+            "Eselon ID": [8, 8],
+            "Tanggal Lahir": ["01/01/1990", "01/01/1991"],
+            "Sex": ["M", "F"],
+            "Usia (th.)": [36, 35],
+            "TMT Jabatan": ["01/01/2020", "01/01/2020"],
+            "Pendidikan Terakhir (Short)": ["S1", "S1"],
+            "Rumpun Pdd Terakhir": ["Ekonomi", "Ekonomi"],
+            "Region Homebase": ["Sumatera", "Jawa"],
+            "Agama": ["Islam", "Islam"],
+        })
+
+        with patch("app.repositories.pbn_dashboard_repository.load_pbnopen_source", return_value=source):
+            abk_map = pbn_dashboard_service.get_pbnopen_abk_map(
+                PbnDashboardFilters(unit_region=["Sumatera"]),
+                self.db,
+                today=date(2026, 10, 19),
+            )
+
+        self.assertTrue(all(u["region"] == "Sumatera" for u in abk_map["units"]))
+        self.assertEqual(abk_map["summary"]["overall_total_bezetting"], 1)

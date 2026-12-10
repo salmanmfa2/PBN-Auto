@@ -18,38 +18,30 @@ import {
 import type { PbnAbkMapResponse, PbnAbkUnitItem, PbnDashboardFilters } from '../../types';
 import {
   classifyStatus,
+  classifyZona,
   computeMetric,
   getSchemeLabels,
+  REGION_PRESETS,
   STATUS_COLORS,
+  UNIT_ZONA_OPTIONS,
+  unitMatchesRegionPreset,
+  ZONA_BADGE_CLASSES,
+  ZONA_COLORS,
+  ZONA_LABELS,
+  ZONA_SORT_ORDER,
   type HorizonMode,
+  type ProvinceProperties,
+  type RegionPreset,
   type StandardMode,
   type StatusFilter,
   type ThresholdScheme,
   type UnitSortMode,
+  type ZonaFilter,
+  type ZonaKey,
 } from './abkMapHelpers';
-
-interface ProvinceProperties {
-  KODE_PROV?: string;
-  PROVINSI?: string;
-}
-
-interface RegionPreset {
-  key: string;
-  label: string;
-  lon: number;
-  lat: number;
-  scale: number;
-}
-
-const REGION_PRESETS: RegionPreset[] = [
-  { key: 'all', label: 'Indonesia', lon: 118.0, lat: -2.5, scale: 1 },
-  { key: 'sumatera', label: 'Sumatera', lon: 101.5, lat: 0.2, scale: 2.8 },
-  { key: 'jawa', label: 'Jawa', lon: 110.0, lat: -7.2, scale: 4.5 },
-  { key: 'kalimantan', label: 'Kalimantan', lon: 114.0, lat: 0.2, scale: 3.4 },
-  { key: 'sulawesi', label: 'Sulawesi', lon: 121.8, lat: -1.8, scale: 3.8 },
-  { key: 'balinusra', label: 'Bali & Nusra', lon: 119.5, lat: -9.2, scale: 4.0 },
-  { key: 'malukupapua', label: 'Maluku & Papua', lon: 133.5, lat: -3.2, scale: 2.6 },
-];
+import { exportAbkMapToPng, type MapExportTheme } from './abkMapExport';
+import { AbkMapSummaryStrip } from './AbkMapSummaryStrip';
+import { MutationSimulationPanel } from './MutationSimulationPanel';
 
 const SVG_WIDTH = 920;
 const SVG_HEIGHT = 380;
@@ -57,12 +49,16 @@ const SVG_HEIGHT = 380;
 interface AbkMapPanelProps {
   filters: PbnDashboardFilters;
   canManageStandards?: boolean;
+  canSimulateMutation?: boolean;
+  refreshNonce?: number;
   onOpenStandards?: () => void;
 }
 
 export function AbkMapPanel({
   filters,
   canManageStandards = false,
+  canSimulateMutation = false,
+  refreshNonce = 0,
   onOpenStandards,
 }: AbkMapPanelProps) {
   const [initialPrefs] = useState(() => readAbkMapUiPrefs());
@@ -75,9 +71,15 @@ export function AbkMapPanel({
   const [scheme, setScheme] = useState<ThresholdScheme>(initialPrefs.scheme ?? 'ideal_range');
   const [sortMode, setSortMode] = useState<UnitSortMode>(initialPrefs.sortMode ?? 'pct_asc');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [zonaFilter, setZonaFilter] = useState<ZonaFilter>(
+    (initialPrefs.zonaFilter as ZonaFilter) ?? 'all',
+  );
   const [viewportKey, setViewportKey] = useState(initialPrefs.viewportKey ?? 'all');
   const [kelasFilter, setKelasFilter] = useState(initialPrefs.kelasFilter ?? 'all');
   const [showInactive, setShowInactive] = useState(false);
+  const [showSimulation, setShowSimulation] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [isExportingImage, setIsExportingImage] = useState(false);
   const [togglingUnitId, setTogglingUnitId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
@@ -87,10 +89,29 @@ export function AbkMapPanel({
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const zoomBehaviorRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    writeAbkMapUiPrefs({ mode, horizon, scheme, sortMode, kelasFilter, viewportKey });
-  }, [mode, horizon, scheme, sortMode, kelasFilter, viewportKey]);
+    if (!showExportMenu) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setShowExportMenu(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowExportMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [showExportMenu]);
+
+  useEffect(() => {
+    writeAbkMapUiPrefs({ mode, horizon, scheme, sortMode, kelasFilter, zonaFilter, viewportKey });
+  }, [mode, horizon, scheme, sortMode, kelasFilter, zonaFilter, viewportKey]);
 
   useEffect(() => {
     let active = true;
@@ -134,13 +155,15 @@ export function AbkMapPanel({
     let hasCached = false;
 
     setError(null);
-    void readInsightCache<PbnAbkMapResponse>(cacheKey).then((cached) => {
-      if (active && cached) {
-        hasCached = true;
-        setData(cached);
-        setIsLoading(false);
-      }
-    });
+    if (refreshNonce === 0) {
+      void readInsightCache<PbnAbkMapResponse>(cacheKey).then((cached) => {
+        if (active && cached) {
+          hasCached = true;
+          setData(cached);
+          setIsLoading(false);
+        }
+      });
+    }
 
     if (!hasCached) setIsLoading(true);
     void apiClient
@@ -159,7 +182,7 @@ export function AbkMapPanel({
     return () => {
       active = false;
     };
-  }, [filters]);
+  }, [filters, refreshNonce]);
 
   const projection = useMemo(() => {
     const proj = geoMercator();
@@ -201,6 +224,11 @@ export function AbkMapPanel({
   const applyPreset = useCallback(
     (preset: RegionPreset) => {
       setViewportKey(preset.key);
+      setSelectedUnitId((prev) => {
+        if (prev === null) return null;
+        const current = data?.units.find((u) => u.id === prev);
+        return current && !unitMatchesRegionPreset(current, preset.key) ? null : prev;
+      });
       const svgEl = svgRef.current;
       const behavior = zoomBehaviorRef.current;
       if (!svgEl || !behavior) return;
@@ -217,7 +245,7 @@ export function AbkMapPanel({
         .translate(-px, -py);
       select(svgEl).call(behavior.transform, next);
     },
-    [projection],
+    [projection, data?.units],
   );
 
   const stepZoom = useCallback((factor: number) => {
@@ -238,21 +266,30 @@ export function AbkMapPanel({
   }, [data]);
 
   const schemeLabels = useMemo(() => getSchemeLabels(scheme), [scheme]);
+  const isZonaMode = scheme === 'zona';
 
-  const baseFilteredUnits = useMemo(() => {
+  const baseUnitsWithoutZona = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
     return data.units.filter((u) => {
       if (!showInactive && u.is_active === false) return false;
+      if (!unitMatchesRegionPreset(u, viewportKey)) return false;
       if (kelasFilter !== 'all') {
         const tipe = (u.kelas || u.unit_type || '').trim();
         if (tipe !== kelasFilter) return false;
       }
       if (!q) return true;
-      return [u.unit_name, u.kode_unit, u.provinsi, u.region]
+      return [u.unit_name, u.kode_unit, u.provinsi, u.region, u.zona]
         .some((v) => v?.toLowerCase().includes(q));
     });
-  }, [data, showInactive, kelasFilter, search]);
+  }, [data, showInactive, viewportKey, kelasFilter, search]);
+
+  const baseFilteredUnits = useMemo(() => {
+    if (zonaFilter === 'all') return baseUnitsWithoutZona;
+    return baseUnitsWithoutZona.filter(
+      (u) => u.is_active !== false && classifyZona(u.zona) === zonaFilter,
+    );
+  }, [baseUnitsWithoutZona, zonaFilter]);
 
   const activeBaseUnits = useMemo(
     () => baseFilteredUnits.filter((unit) => unit.is_active !== false),
@@ -260,7 +297,7 @@ export function AbkMapPanel({
   );
 
   const filteredUnits = useMemo(() => {
-    const statusFiltered = statusFilter === 'all'
+    const statusFiltered = isZonaMode || statusFilter === 'all'
       ? baseFilteredUnits
       : baseFilteredUnits.filter((unit) => {
         if (unit.is_active === false) return false;
@@ -270,6 +307,14 @@ export function AbkMapPanel({
     if (sortMode === 'template') {
       return [...statusFiltered].sort((a, b) => a.id - b.id);
     }
+    if (isZonaMode) {
+      return [...statusFiltered].sort((a, b) => {
+        const za = ZONA_SORT_ORDER[classifyZona(a.zona)];
+        const zb = ZONA_SORT_ORDER[classifyZona(b.zona)];
+        if (za === zb) return a.id - b.id;
+        return sortMode === 'pct_asc' ? za - zb : zb - za;
+      });
+    }
     return [...statusFiltered].sort((a, b) => {
       const ma = computeMetric(a, mode, horizon);
       const mb = computeMetric(b, mode, horizon);
@@ -278,7 +323,7 @@ export function AbkMapPanel({
       if (mb.pct === null) return -1;
       return sortMode === 'pct_asc' ? ma.pct - mb.pct : mb.pct - ma.pct;
     });
-  }, [baseFilteredUnits, statusFilter, sortMode, mode, horizon, scheme]);
+  }, [baseFilteredUnits, isZonaMode, statusFilter, sortMode, mode, horizon, scheme]);
 
   // Project unit coordinates and spiderfy co-located units (e.g. Kanwil + KPPN in same compound)
   const projectedMarkers = useMemo(() => {
@@ -323,8 +368,10 @@ export function AbkMapPanel({
     [projectedMarkers],
   );
 
-  // Province fulfillment lookup for subtle choropleth shading
+  // Province fulfillment lookup for subtle choropleth shading (neutral in Zona Unit mode)
   const provinceStatusMap = useMemo(() => {
+    const statusMap = new Map<string, string>();
+    if (isZonaMode) return statusMap;
     const byProv = new Map<string, { bez: number; std: number }>();
     for (const unit of activeBaseUnits) {
       if (!unit.provinsi) continue;
@@ -336,7 +383,6 @@ export function AbkMapPanel({
       cur.std += m.standard;
       byProv.set(key, cur);
     }
-    const statusMap = new Map<string, string>();
     for (const [k, v] of byProv.entries()) {
       if (v.std > 0) {
         const pct = Math.round((v.bez * 1000) / v.std) / 10;
@@ -344,7 +390,7 @@ export function AbkMapPanel({
       }
     }
     return statusMap;
-  }, [activeBaseUnits, mode, horizon, scheme]);
+  }, [activeBaseUnits, isZonaMode, mode, horizon, scheme]);
 
   const statusCounts = useMemo(() => {
     const counts = { under: 0, ideal: 0, over: 0, unset: 0 };
@@ -354,6 +400,21 @@ export function AbkMapPanel({
     }
     return counts;
   }, [activeBaseUnits, mode, horizon, scheme]);
+
+  const zonaCounts = useMemo(() => {
+    const counts: Record<ZonaKey, number> = {
+      Perintis: 0,
+      Berkembang: 0,
+      Mapan: 0,
+      Strategis: 0,
+      unset: 0,
+    };
+    for (const unit of baseUnitsWithoutZona) {
+      if (unit.is_active === false) continue;
+      counts[classifyZona(unit.zona)] += 1;
+    }
+    return counts;
+  }, [baseUnitsWithoutZona]);
 
   const selectedUnit = useMemo(
     () => data?.units.find((u) => u.id === selectedUnitId) ?? null,
@@ -383,12 +444,77 @@ export function AbkMapPanel({
 
   const overallMetrics = useMemo(() => {
     if (!data) return { bez: 0, std: 0, pct: null as number | null };
-    const s = data.summary;
-    const bez = mode === 'total' ? s.overall_total_bezetting : s.overall_staff_bezetting;
-    const std = mode === 'total' ? s.overall_total_standard : s.overall_staff_standard;
-    const pct = mode === 'total' ? s.overall_total_fulfillment_pct : s.overall_staff_fulfillment_pct;
+    let bez = 0;
+    let std = 0;
+    for (const unit of activeBaseUnits) {
+      const m = computeMetric(unit, mode, horizon);
+      if (m.standard !== null && m.standard > 0) {
+        bez += m.bezetting;
+        std += m.standard;
+      }
+    }
+    const pct = std > 0 ? Math.round((bez * 1000) / std) / 10 : null;
     return { bez, std, pct };
-  }, [data, mode]);
+  }, [data, activeBaseUnits, mode, horizon]);
+
+  const activeRegionPreset = useMemo(
+    () => REGION_PRESETS.find((p) => p.key === viewportKey) ?? REGION_PRESETS[0],
+    [viewportKey],
+  );
+
+  const activeRegionLabel = useMemo(() => {
+    if (viewportKey === 'all') return 'Pemenuhan Nasional';
+    return `Pemenuhan ${activeRegionPreset.label}`;
+  }, [viewportKey, activeRegionPreset]);
+
+  const handleExportMapImage = useCallback(
+    async (theme: MapExportTheme) => {
+      const svgEl = svgRef.current;
+      if (!svgEl) return;
+      setShowExportMenu(false);
+      setIsExportingImage(true);
+      setError(null);
+      try {
+        await exportAbkMapToPng(svgEl, theme, {
+          regionLabel: activeRegionPreset.label,
+          regionKey: activeRegionPreset.key,
+          mode,
+          horizon,
+          scheme,
+          statusFilter,
+          zonaFilter,
+          kelasFilter,
+          search,
+          overallLabel: activeRegionLabel,
+          overallPct: overallMetrics.pct,
+          overallBez: overallMetrics.bez,
+          overallStd: overallMetrics.std,
+          statusCounts,
+          schemeLabels,
+          zonaCounts,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Gagal mengekspor gambar peta.');
+      } finally {
+        setIsExportingImage(false);
+      }
+    },
+    [
+      activeRegionPreset,
+      activeRegionLabel,
+      mode,
+      horizon,
+      scheme,
+      statusFilter,
+      zonaFilter,
+      kelasFilter,
+      search,
+      overallMetrics,
+      statusCounts,
+      schemeLabels,
+      zonaCounts,
+    ],
+  );
 
   const inactiveCount = useMemo(
     () => (data ? data.units.filter((u) => u.is_active === false).length : 0),
@@ -418,14 +544,32 @@ export function AbkMapPanel({
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-slate-100">
-            Peta Pemenuhan Standar Pegawai (Bezetting vs ABK)
+            {isZonaMode
+              ? 'Peta Klasifikasi Zona Unit Kerja'
+              : 'Peta Pemenuhan Standar Pegawai (Bezetting vs ABK)'}
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Pemetaan geografis 38 provinsi Indonesia ({data?.summary.configured_total_units ?? 0} unit total · {data?.summary.configured_staff_units ?? 0} unit staf terisi)
+            {isZonaMode
+              ? `Klasifikasi Zona Unit 38 provinsi Indonesia (${data?.units.filter((u) => u.is_active !== false && Boolean(u.zona)).length ?? 0} unit memiliki Zona)`
+              : `Pemetaan geografis 38 provinsi Indonesia (${data?.summary.configured_total_units ?? 0} unit total · ${data?.summary.configured_staff_units ?? 0} unit staf terisi)`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canSimulateMutation && (
+            <button
+              type="button"
+              aria-pressed={showSimulation}
+              onClick={() => setShowSimulation((open) => !open)}
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                showSimulation
+                  ? 'border-sky-400 bg-sky-500 text-white shadow-sm'
+                  : 'border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+              }`}
+            >
+              {showSimulation ? 'Tutup Simulasi Mutasi' : 'Simulasi Mutasi'}
+            </button>
+          )}
           {canManageStandards && onOpenStandards && (
             <button
               type="button"
@@ -498,86 +642,44 @@ export function AbkMapPanel({
             >
               Tepat Standar (100%)
             </button>
+            <button
+              type="button"
+              aria-pressed={scheme === 'zona'}
+              onClick={() => setScheme('zona')}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                scheme === 'zona' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Zona Unit
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Summary Strip (Interactive Status Filters) */}
-      <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-        <button
-          type="button"
-          onClick={() => setStatusFilter('all')}
-          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
-            statusFilter === 'all'
-              ? 'border-sky-500/50 bg-sky-500/10'
-              : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
-          }`}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Pemenuhan Nasional</p>
-          <p className="mt-1 font-mono text-lg font-bold text-sky-300">
-            {overallMetrics.pct !== null ? `${overallMetrics.pct}%` : '—'}
-          </p>
-          <p className="text-[11px] text-slate-400">
-            {overallMetrics.bez.toLocaleString()} / {overallMetrics.std.toLocaleString()}
-          </p>
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === 'under'}
-          onClick={() => setStatusFilter((cur) => (cur === 'under' ? 'all' : 'under'))}
-          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
-            statusFilter === 'under'
-              ? 'border-rose-400 bg-rose-500/20 ring-1 ring-rose-400/50'
-              : 'border-rose-500/30 bg-rose-500/10 hover:border-rose-400/60'
-          }`}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-300">{schemeLabels.under}</p>
-          <p className="mt-1 font-mono text-lg font-bold text-rose-200">{statusCounts.under}</p>
-          <p className="text-[11px] text-rose-300/80">Unit prioritas pemenuhan</p>
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === 'ideal'}
-          onClick={() => setStatusFilter((cur) => (cur === 'ideal' ? 'all' : 'ideal'))}
-          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
-            statusFilter === 'ideal'
-              ? 'border-amber-400 bg-amber-500/20 ring-1 ring-amber-400/50'
-              : 'border-amber-500/30 bg-amber-500/10 hover:border-amber-400/60'
-          }`}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">{schemeLabels.ideal}</p>
-          <p className="mt-1 font-mono text-lg font-bold text-amber-200">{statusCounts.ideal}</p>
-          <p className="text-[11px] text-amber-300/80">Sesuai standar ABK</p>
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === 'over'}
-          onClick={() => setStatusFilter((cur) => (cur === 'over' ? 'all' : 'over'))}
-          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
-            statusFilter === 'over'
-              ? 'border-emerald-400 bg-emerald-500/20 ring-1 ring-emerald-400/50'
-              : 'border-emerald-500/30 bg-emerald-500/10 hover:border-emerald-400/60'
-          }`}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">{schemeLabels.over}</p>
-          <p className="mt-1 font-mono text-lg font-bold text-emerald-200">{statusCounts.over}</p>
-          <p className="text-[11px] text-emerald-300/80">Potensi redistribusi</p>
-        </button>
-        <button
-          type="button"
-          aria-pressed={statusFilter === 'unset'}
-          onClick={() => setStatusFilter((cur) => (cur === 'unset' ? 'all' : 'unset'))}
-          className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
-            statusFilter === 'unset'
-              ? 'border-slate-500 bg-slate-800/80 ring-1 ring-slate-400/50'
-              : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
-          }`}
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{schemeLabels.unset}</p>
-          <p className="mt-1 font-mono text-lg font-bold text-slate-300">{statusCounts.unset}</p>
-          <p className="text-[11px] text-slate-400">Kelola standar pada tab ini</p>
-        </button>
-      </div>
+      {/* Summary Strip (Interactive Status / Zona Filters) */}
+      {showSimulation && canSimulateMutation ? (
+        <MutationSimulationPanel
+          units={data?.units ?? []}
+          provinces={provinces}
+          mode={mode}
+          horizon={horizon}
+          scheme={scheme === 'zona' ? 'ideal_range' : scheme}
+          onClose={() => setShowSimulation(false)}
+        />
+      ) : (
+        <>
+      <AbkMapSummaryStrip
+        scheme={scheme}
+        activeRegionLabel={activeRegionLabel}
+        overallMetrics={overallMetrics}
+        statusFilter={statusFilter}
+        statusCounts={statusCounts}
+        schemeLabels={schemeLabels}
+        onSelectStatus={setStatusFilter}
+        zonaFilter={zonaFilter}
+        zonaCounts={zonaCounts}
+        onToggleZona={(key) => setZonaFilter((cur) => (cur === key ? 'all' : key))}
+      />
 
       {error && (
         <p role="alert" className="mb-4 rounded-xl border border-rose-700/50 bg-rose-900/20 px-4 py-2.5 text-xs text-rose-200">
@@ -605,31 +707,85 @@ export function AbkMapPanel({
                 </button>
               ))}
             </div>
-            <div className="inline-flex overflow-hidden rounded-lg border border-slate-800 bg-slate-900 text-xs">
-              <button
-                type="button"
-                onClick={() => stepZoom(1.4)}
-                title="Perbesar peta"
-                className="px-2 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => stepZoom(1 / 1.4)}
-                title="Perkecil peta"
-                className="border-l border-slate-800 px-2 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
-              >
-                −
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset(REGION_PRESETS[0])}
-                title="Reset zoom"
-                className="border-l border-slate-800 px-2 py-0.5 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-white"
-              >
-                Reset
-              </button>
+            <div className="flex items-center gap-1.5">
+              <div ref={exportMenuRef} className="relative">
+                <button
+                  type="button"
+                  disabled={isExportingImage || isLoading}
+                  aria-haspopup="menu"
+                  aria-expanded={showExportMenu}
+                  onClick={() => setShowExportMenu((open) => !open)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800 hover:text-white disabled:opacity-50"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-3"
+                  >
+                    <path d="M12 3v12m0 0-4-4m4 4 4-4" />
+                    <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                  </svg>
+                  <span>{isExportingImage ? 'Mengekspor…' : 'Download PNG'}</span>
+                </button>
+                {showExportMenu && (
+                  <div
+                    role="menu"
+                    aria-label="Pilih tema gambar peta"
+                    className="absolute right-0 z-30 mt-1 w-44 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 p-1 shadow-xl"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleExportMapImage('dark')}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 transition hover:bg-slate-800"
+                    >
+                      <span className="size-2.5 rounded-full border border-slate-500 bg-slate-950" />
+                      <span>Mode Gelap (Dark)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleExportMapImage('light')}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-200 transition hover:bg-slate-800"
+                    >
+                      <span className="size-2.5 rounded-full border border-slate-400 bg-sky-100" />
+                      <span>Mode Terang (Light)</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="inline-flex overflow-hidden rounded-lg border border-slate-800 bg-slate-900 text-xs">
+                <button
+                  type="button"
+                  onClick={() => stepZoom(1.4)}
+                  title="Perbesar peta"
+                  className="px-2 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepZoom(1 / 1.4)}
+                  title="Perkecil peta"
+                  className="border-l border-slate-800 px-2 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset(REGION_PRESETS[0])}
+                  title="Reset zoom"
+                  className="border-l border-slate-800 px-2 py-0.5 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  Reset
+                </button>
+              </div>
             </div>
           </div>
 
@@ -639,6 +795,9 @@ export function AbkMapPanel({
                 <span className="inline-block max-w-full truncate rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200">
                   {hoveredUnit.unit_name}: {(() => {
                     const m = computeMetric(hoveredUnit, mode, horizon);
+                    if (isZonaMode) {
+                      return `Zona ${ZONA_LABELS[classifyZona(hoveredUnit.zona)]} · ${m.bezetting} peg.`;
+                    }
                     return m.pct !== null ? `${m.bezetting}/${m.standard} (${m.pct}%)` : `${m.bezetting} peg. (Belum diatur)`;
                   })()}
                 </span>
@@ -652,23 +811,44 @@ export function AbkMapPanel({
                 </span>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <label htmlFor="abk-map-tipe-filter" className="text-[11px] text-slate-400">
-                Tipe:
-              </label>
-              <select
-                id="abk-map-tipe-filter"
-                value={kelasFilter}
-                onChange={(e) => setKelasFilter(e.target.value)}
-                className="input py-0.5 pl-2 pr-6 text-[11px]"
-              >
-                <option value="all">Semua Tipe</option>
-                {kelasOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="abk-map-tipe-filter" className="text-[11px] text-slate-400">
+                  Tipe:
+                </label>
+                <select
+                  id="abk-map-tipe-filter"
+                  value={kelasFilter}
+                  onChange={(e) => setKelasFilter(e.target.value)}
+                  className="input py-0.5 pl-2 pr-6 text-[11px]"
+                >
+                  <option value="all">Semua Tipe</option>
+                  {kelasOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="abk-map-zona-filter" className="text-[11px] text-slate-400">
+                  Zona:
+                </label>
+                <select
+                  id="abk-map-zona-filter"
+                  value={zonaFilter}
+                  onChange={(e) => setZonaFilter(e.target.value as ZonaFilter)}
+                  className="input py-0.5 pl-2 pr-6 text-[11px]"
+                >
+                  <option value="all">Semua Zona</option>
+                  {UNIT_ZONA_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                  <option value="unset">{ZONA_LABELS.unset}</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -732,7 +912,12 @@ export function AbkMapPanel({
                   const isUnitActive = unit.is_active !== false;
                   const metric = computeMetric(unit, mode, horizon);
                   const statusKey = classifyStatus(metric.bezetting, metric.standard, metric.pct, scheme);
-                  const fill = isUnitActive ? STATUS_COLORS[statusKey] : '#475569';
+                  const zonaKey = classifyZona(unit.zona);
+                  const fill = !isUnitActive
+                    ? '#475569'
+                    : isZonaMode
+                      ? ZONA_COLORS[zonaKey]
+                      : STATUS_COLORS[statusKey];
                   const isSelected = unit.id === selectedUnitId;
                   const isHovered = unit.id === hoveredUnitId;
                   const isKanwil = unit.unit_type === 'Kantor Wilayah';
@@ -783,6 +968,13 @@ export function AbkMapPanel({
                 <p className="font-bold text-slate-100">
                   {selectedUnit.kode_unit ? `[${selectedUnit.kode_unit}] ` : ''}
                   {selectedUnit.unit_name}
+                  <span
+                    className={`ml-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      ZONA_BADGE_CLASSES[classifyZona(selectedUnit.zona)]
+                    }`}
+                  >
+                    {ZONA_LABELS[classifyZona(selectedUnit.zona)]}
+                  </span>
                   {selectedUnit.is_active === false && (
                     <span className="ml-2 rounded-full border border-slate-600 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                       Nonaktif
@@ -856,18 +1048,20 @@ export function AbkMapPanel({
                 placeholder="Cari unit, kode, provinsi…"
                 className="input min-w-0 flex-1 py-1.5 text-xs"
               />
-              <select
-                aria-label="Filter status unit"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                className="input w-auto py-1.5 pl-2 pr-6 text-xs"
-              >
-                <option value="all">Semua Status</option>
-                <option value="under">{schemeLabels.under}</option>
-                <option value="ideal">{schemeLabels.ideal}</option>
-                <option value="over">{schemeLabels.over}</option>
-                <option value="unset">{schemeLabels.unset}</option>
-              </select>
+              {!isZonaMode && (
+                <select
+                  aria-label="Filter status unit"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                  className="input w-auto py-1.5 pl-2 pr-6 text-xs"
+                >
+                  <option value="all">Semua Status</option>
+                  <option value="under">{schemeLabels.under}</option>
+                  <option value="ideal">{schemeLabels.ideal}</option>
+                  <option value="over">{schemeLabels.over}</option>
+                  <option value="unset">{schemeLabels.unset}</option>
+                </select>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900/70 p-0.5" role="group" aria-label="Urutan daftar unit">
@@ -889,7 +1083,7 @@ export function AbkMapPanel({
                     sortMode !== 'template' ? 'bg-sky-500 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  % {sortMode === 'pct_desc' ? '↓' : '↑'}
+                  {isZonaMode ? 'Zona' : '%'} {sortMode === 'pct_desc' ? '↓' : '↑'}
                 </button>
               </div>
               <label className="flex cursor-pointer items-center gap-1.5 text-slate-300">
@@ -918,26 +1112,47 @@ export function AbkMapPanel({
                       {sortMode === 'template' && <span className="text-sky-400">↑</span>}
                     </button>
                   </th>
-                  <th className="px-2 py-2 text-right font-semibold">Bez/ABK</th>
-                  <th
-                    className="px-2 py-2 text-right font-semibold"
-                    title="Selisih pegawai terhadap standar 100% (Bezetting - ABK)"
-                  >
-                    +/-
-                  </th>
-                  <th className="px-3 py-2 text-right font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setSortMode((cur) => (cur === 'pct_asc' ? 'pct_desc' : 'pct_asc'))}
-                      className="inline-flex items-center gap-1 hover:text-slate-200"
-                      title="Urutkan berdasarkan persentase"
-                    >
-                      <span>%</span>
-                      {sortMode !== 'template' && (
-                        <span className="text-sky-400">{sortMode === 'pct_desc' ? '↓' : '↑'}</span>
-                      )}
-                    </button>
-                  </th>
+                  {isZonaMode ? (
+                    <>
+                      <th className="px-2 py-2 text-right font-semibold">Bezetting</th>
+                      <th className="px-3 py-2 text-right font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setSortMode((cur) => (cur === 'pct_asc' ? 'pct_desc' : 'pct_asc'))}
+                          className="inline-flex items-center gap-1 hover:text-slate-200"
+                          title="Urutkan berdasarkan Zona"
+                        >
+                          <span>Zona</span>
+                          {sortMode !== 'template' && (
+                            <span className="text-sky-400">{sortMode === 'pct_desc' ? '↓' : '↑'}</span>
+                          )}
+                        </button>
+                      </th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="px-2 py-2 text-right font-semibold">Bez/ABK</th>
+                      <th
+                        className="px-2 py-2 text-right font-semibold"
+                        title="Selisih pegawai terhadap standar 100% (Bezetting - ABK)"
+                      >
+                        +/-
+                      </th>
+                      <th className="px-3 py-2 text-right font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setSortMode((cur) => (cur === 'pct_asc' ? 'pct_desc' : 'pct_asc'))}
+                          className="inline-flex items-center gap-1 hover:text-slate-200"
+                          title="Urutkan berdasarkan persentase"
+                        >
+                          <span>%</span>
+                          {sortMode !== 'template' && (
+                            <span className="text-sky-400">{sortMode === 'pct_desc' ? '↓' : '↑'}</span>
+                          )}
+                        </button>
+                      </th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -945,6 +1160,7 @@ export function AbkMapPanel({
                   const isUnitActive = unit.is_active !== false;
                   const m = computeMetric(unit, mode, horizon);
                   const statusKey = classifyStatus(m.bezetting, m.standard, m.pct, scheme);
+                  const zonaKey = classifyZona(unit.zona);
                   const color = isUnitActive ? STATUS_COLORS[statusKey] : '#64748b';
                   const isSelected = unit.id === selectedUnitId;
                   return (
@@ -969,35 +1185,58 @@ export function AbkMapPanel({
                             )}
                           </p>
                           <p className="truncate text-[11px] text-slate-400">
-                            {unit.kode_unit ?? '—'} · {unit.provinsi ?? '—'} · {isUnitActive ? schemeLabels[statusKey] : 'Nonaktif'}
+                            {isZonaMode
+                              ? `${unit.kode_unit ?? '—'} · ${unit.provinsi ?? '—'}`
+                              : `${unit.kode_unit ?? '—'} · ${unit.provinsi ?? '—'} · ${isUnitActive ? schemeLabels[statusKey] : 'Nonaktif'}${unit.zona ? ` · Zona ${unit.zona}` : ''}`}
                           </p>
                         </button>
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-right font-mono text-[11px] text-slate-300">
-                        {m.bezetting} / {m.standard ?? '—'}
-                      </td>
-                      <td
-                        className={`whitespace-nowrap px-2 py-2 text-right font-mono text-[11px] font-semibold ${
-                          m.gap === null
-                            ? 'text-slate-500'
-                            : m.gap > 0
-                              ? 'text-emerald-400'
-                              : m.gap < 0
-                                ? 'text-rose-400'
-                                : 'text-amber-300'
-                        }`}
-                      >
-                        {m.gap === null ? '—' : m.gap > 0 ? `+${m.gap}` : `${m.gap}`}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold" style={{ color }}>
-                        {m.pct !== null ? `${m.pct}%` : '—'}
-                      </td>
+                      {isZonaMode ? (
+                        <>
+                          <td className="whitespace-nowrap px-2 py-2 text-right font-mono text-[11px] text-slate-300">
+                            {m.bezetting}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right">
+                            <span
+                              className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                isUnitActive
+                                  ? ZONA_BADGE_CLASSES[zonaKey]
+                                  : 'border-slate-700 bg-slate-800 text-slate-400'
+                              }`}
+                            >
+                              {isUnitActive ? ZONA_LABELS[zonaKey] : 'Nonaktif'}
+                            </span>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="whitespace-nowrap px-2 py-2 text-right font-mono text-[11px] text-slate-300">
+                            {m.bezetting} / {m.standard ?? '—'}
+                          </td>
+                          <td
+                            className={`whitespace-nowrap px-2 py-2 text-right font-mono text-[11px] font-semibold ${
+                              m.gap === null
+                                ? 'text-slate-500'
+                                : m.gap > 0
+                                  ? 'text-emerald-400'
+                                  : m.gap < 0
+                                    ? 'text-rose-400'
+                                    : 'text-amber-300'
+                            }`}
+                          >
+                            {m.gap === null ? '—' : m.gap > 0 ? `+${m.gap}` : `${m.gap}`}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold" style={{ color }}>
+                            {m.pct !== null ? `${m.pct}%` : '—'}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })}
                 {filteredUnits.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-xs text-slate-500">
+                    <td colSpan={isZonaMode ? 3 : 4} className="px-4 py-8 text-center text-xs text-slate-500">
                       Tidak ada unit kerja yang cocok.
                     </td>
                   </tr>
@@ -1007,6 +1246,8 @@ export function AbkMapPanel({
           </div>
         </div>
       </div>
+        </>
+      )}
     </section>
   );
 }

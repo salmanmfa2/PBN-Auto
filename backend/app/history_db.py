@@ -490,6 +490,10 @@ def _migrate_mutation_analysis_schema(database_engine: Engine | None = None) -> 
 
 
 def init_history_db() -> None:
+    from app.models.abk_mutation_simulation import (  # noqa: F401
+        AbkMutationSimulation,
+        AbkMutationSimulationItem,
+    )
     from app.models.auth import User, UserPreference, UserSession  # noqa: F401
     from app.models.candidate_preparation import (  # noqa: F401
         CandidatePreparationCandidate,
@@ -704,6 +708,14 @@ def init_history_db() -> None:
                         "ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE"
                     )
                 )
+        if "zona" not in abk_columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "ALTER TABLE ref_abk_unit "
+                        "ADD COLUMN zona VARCHAR(32) NULL"
+                    )
+                )
 
     try:
         if inspect(engine).has_table("ref_unit_kerja", schema="pbncleaner"):
@@ -721,3 +733,24 @@ def init_history_db() -> None:
                     )
     except SQLAlchemyError:
         pass
+
+    if inspect(engine).has_table("abk_mutation_simulations"):
+        sim_columns = {
+            column["name"]
+            for column in inspect(engine).get_columns("abk_mutation_simulations")
+        }
+        sim_columns_to_add = {
+            "finalized_by": "VARCHAR(128) NULL",
+            "finalized_at": "DATETIME NULL",
+            "finalized_snapshot_json": "TEXT NULL",
+        }
+        for name, column_type in sim_columns_to_add.items():
+            if name in sim_columns:
+                continue
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        f"ALTER TABLE abk_mutation_simulations "
+                        f"ADD COLUMN {name} {column_type}"
+                    )
+                )

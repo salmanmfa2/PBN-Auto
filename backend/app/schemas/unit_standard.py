@@ -1,5 +1,9 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, Field
+
+
+UnitZona = Literal["Perintis", "Berkembang", "Mapan", "Strategis"]
 
 
 class UnitStandardItem(BaseModel):
@@ -15,6 +19,7 @@ class UnitStandardItem(BaseModel):
     longitude: float | None = None
     total_standard: int | None = None
     staff_standard: int | None = None
+    zona: UnitZona | None = None
     is_active: bool = True
     updated_by: str | None = None
     updated_at: datetime | None = None
@@ -30,6 +35,7 @@ class UnitStandardUpdateItem(BaseModel):
     id: int
     total_standard: int | None = Field(default=None, ge=0)
     staff_standard: int | None = Field(default=None, ge=0)
+    zona: UnitZona | None = None
 
 
 class UnitStandardBulkUpdateRequest(BaseModel):
