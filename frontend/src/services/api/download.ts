@@ -1,0 +1,11 @@
+/**
+ * Triggers a browser file download for an in-memory Blob and releases its object URL.
+ */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}

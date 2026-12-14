@@ -41,6 +41,7 @@ import { PerformanceRefreshBar, PerformanceStaleOverlay } from '../../components
 import { PerformanceRecordEditor } from '../../components/performance/PerformanceRecordEditor';
 import { EmployeeRosterToolbar } from './components/EmployeeRosterToolbar';
 import { EmployeeTabNoAccessOverlay } from './components/EmployeeTabNoAccessOverlay';
+import { PerformanceReportModal } from './components/report/PerformanceReportModal';
 import { areRecordQueriesEqual } from './utils/recordQueryState';
 
 const PERFORMANCE_GUIDE_PDF_URL = new URL(
@@ -1345,6 +1346,7 @@ export default function PerformanceAnalysisPage() {
     useState<'accept_all' | 'ignore_all' | null>(null);
   const [hideMatchedCorrectionScores, setHideMatchedCorrectionScores] = useState(false);
   const [isDataManagementOpen, setIsDataManagementOpen] = useState(false);
+  const [isPerformanceReportOpen, setIsPerformanceReportOpen] = useState(false);
   const [isPerformanceGuideOpen, setIsPerformanceGuideOpen] = useState(false);
   const [isNpkMaksimalRankingOpen, setIsNpkMaksimalRankingOpen] = useState(false);
   const fullFileInput = useRef<HTMLInputElement>(null);
@@ -3477,33 +3479,57 @@ export default function PerformanceAnalysisPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-3">
                   <h2 className="text-lg font-bold">Overview Analisis Kinerja</h2>
-                  <button
-                    type="button"
-                    aria-pressed={isOverviewCompareMode}
-                    aria-label="Bandingkan periode terpilih dengan periode sebelumnya"
-                    onClick={() => setIsOverviewCompareMode((current) => !current)}
-                    disabled={!analysis?.dataset}
-                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      isOverviewCompareMode
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40'
-                        : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="size-4"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsPerformanceReportOpen(true)}
+                      disabled={!analysis?.dataset}
+                      aria-label="Cetak Laporan"
+                      className="inline-flex items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 hover:text-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <path d="M12 3v18m-8 0h16M4 7h16M5 7l-3 8h6L5 7Zm14 0-3 8h6l-3-8Z" />
-                      <path d="M4 15c.8 1 1.8 1.5 3 1.5S9.2 16 10 15m4 0c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5" />
-                    </svg>
-                    <span>Compare QoQ</span>
-                  </button>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="size-4"
+                      >
+                        <path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                        <path d="M7 14h10v7H7zM17 11h.01" />
+                      </svg>
+                      <span>Cetak Laporan</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={isOverviewCompareMode}
+                      aria-label="Bandingkan periode terpilih dengan periode sebelumnya"
+                      onClick={() => setIsOverviewCompareMode((current) => !current)}
+                      disabled={!analysis?.dataset}
+                      className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        isOverviewCompareMode
+                          ? 'border-sky-400 bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40'
+                          : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="size-4"
+                      >
+                        <path d="M12 3v18m-8 0h16M4 7h16M5 7l-3 8h6L5 7Zm14 0-3 8h6l-3-8Z" />
+                        <path d="M4 15c.8 1 1.8 1.5 3 1.5S9.2 16 10 15m4 0c.8 1 1.8 1.5 3 1.5s2.2-.5 3-1.5" />
+                      </svg>
+                      <span>Compare QoQ</span>
+                    </button>
+                  </div>
                 </div>
                 <p className="mt-1 text-xs text-slate-400">
                   {analysis?.dataset
@@ -5124,6 +5150,16 @@ export default function PerformanceAnalysisPage() {
           units={analysis.overview_unit_npk_maksimal ?? []}
           period={analysis.dataset.period}
           onClose={() => setIsNpkMaksimalRankingOpen(false)}
+        />
+      )}
+      {isPerformanceReportOpen && analysis?.dataset && (
+        <PerformanceReportModal
+          unitEselonII={selectedUnit}
+          unitEselonIII={selectedEselonIII}
+          unitEselonIV={selectedEselonIV}
+          eselons={selectedEselon}
+          period={analysisPeriod}
+          onClose={() => setIsPerformanceReportOpen(false)}
         />
       )}
       {recordEditorState && recordData?.period && (

@@ -290,6 +290,27 @@ describe('PerformanceAnalysisPage characterization', () => {
     expect(screen.getByRole('region', { name: 'Tabel daftar pegawai' })).toBeInTheDocument();
   });
 
+  it('places Cetak Laporan beside Compare QoQ and opens the report preview', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const printButton = await screen.findByRole('button', { name: 'Cetak Laporan' });
+    const compareButton = screen.getByRole('button', {
+      name: 'Bandingkan periode terpilih dengan periode sebelumnya',
+    });
+
+    expect(printButton.parentElement).toBe(compareButton.parentElement);
+    expect(
+      printButton.compareDocumentPosition(compareButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+
+    await user.click(printButton);
+
+    expect(await screen.findByRole('dialog', {
+      name: 'Pratinjau Laporan Eksekutif Kinerja (16:9)',
+    })).toBeInTheDocument();
+  });
+
   it('applies employee search filtering', async () => {
     const user = userEvent.setup();
     renderPage();

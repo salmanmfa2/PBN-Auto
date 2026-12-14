@@ -189,7 +189,7 @@ function AppRoutes() {
             <Route path="/admin" element={<AdminPage />} />
           </Route>
           <Route element={<RequireMenuView menuKey="nd-undangan" />}>
-            <Route path="/undangan-pelantikan" element={<PelantikanAgendaPage workflowMode="all_sheets" />} />
+            <Route path="/undangan-pelantikan" element={<PelantikanAgendaPage />} />
             <Route path="/undangan-pelantikan/:agendaId" element={<PelantikanAgendaPage />} />
             <Route
               path="/undangan-pelantikan-experimental"
