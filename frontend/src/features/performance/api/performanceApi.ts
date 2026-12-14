@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { api } from '../../../services/api/client';
-import type { PerformanceAnalysisResponse, PerformanceDashboardResponse, PerformanceGroupBy, PerformanceInsight, PerformanceRecord, PerformanceRecordsResponse, PerformanceRecordFilterOptions, PerformanceRecordMutationRequest, PerformanceRecordMutationResponse, PerformanceReferenceEmployee, PerformanceFormulaRestoreResult, PerformanceRecordAuditEntry, WildcardCompareResponse, PerformanceEmployeeSource, PerformanceEmployeeSourceOption, PerformanceCorrectionSyncPreview, PerformanceCorrectionSyncResult, PerformanceCorrectionSourceYear, PerformanceCorrectionEditRequest, PerformanceCorrectionEditResult, PerformanceCorrectionEditLogPage, PerformanceCorrectionBatchResult, PerformanceUploadValidation, PerformanceUnitComparisonResponse } from './performanceTypes';
+import type { PerformanceAnalysisResponse, PerformanceDashboardResponse, PerformanceGroupBy, PerformanceInsight, PerformanceRecord, PerformanceRecordsResponse, PerformanceRecordFilterOptions, PerformanceRecordMutationRequest, PerformanceRecordMutationResponse, PerformanceReferenceEmployee, PerformanceFormulaRestoreResult, PerformanceRecordAuditEntry, WildcardCompareResponse, PerformanceEmployeeSource, PerformanceEmployeeSourceOption, PerformanceCorrectionSyncPreview, PerformanceCorrectionSyncResult, PerformanceCorrectionSourceYear, PerformanceCorrectionEditRequest, PerformanceCorrectionEditResult, PerformanceCorrectionEditLogPage, PerformanceCorrectionBatchResult, PerformanceUploadValidation, PerformanceUnitComparisonResponse, PerformanceReportSummaryResponse } from './performanceTypes';
 
 function getPerformanceRequestError(error: unknown): Error {
   if (axios.isAxiosError<{ detail?: unknown }>(error)) {
@@ -60,6 +60,61 @@ export async function getPerformanceDashboard(
           period,
         },
         paramsSerializer: { indexes: null },
+      },
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function getPerformanceReportSummary(
+  unitEselonII: string[],
+  eselons: string[],
+  period?: string,
+  unitEselonIII?: string[],
+  unitEselonIV?: string[],
+): Promise<PerformanceReportSummaryResponse> {
+  try {
+    const { data } = await api.get<PerformanceReportSummaryResponse>(
+      '/performance/report-summary',
+      {
+        params: {
+          unit_eselon_ii: unitEselonII,
+          unit_eselon_iii: unitEselonIII,
+          unit_eselon_iv: unitEselonIV,
+          eselon: eselons,
+          period,
+        },
+        paramsSerializer: { indexes: null },
+      },
+    );
+    return data;
+  } catch (error) {
+    throw getPerformanceRequestError(error);
+  }
+}
+
+export async function downloadPerformanceReportPptx(
+  unitEselonII: string[],
+  eselons: string[],
+  period?: string,
+  unitEselonIII?: string[],
+  unitEselonIV?: string[],
+): Promise<Blob> {
+  try {
+    const { data } = await api.get<Blob>(
+      '/performance/exports/report-pptx',
+      {
+        params: {
+          unit_eselon_ii: unitEselonII,
+          unit_eselon_iii: unitEselonIII,
+          unit_eselon_iv: unitEselonIV,
+          eselon: eselons,
+          period,
+        },
+        paramsSerializer: { indexes: null },
+        responseType: 'blob',
       },
     );
     return data;

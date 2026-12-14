@@ -11,16 +11,20 @@ import {
 } from '../components/insight/InsightCharts';
 import { CheckboxFilter, RangeFilter } from '../components/insight/InsightFilters';
 import { EmployeeTableModal, RetirementTableModal } from '../components/insight/InsightModals';
+import { InsightRefreshBar, InsightStaleOverlay } from '../components/insight/InsightDataStatus';
 import { RetirementForecastPanel, RotationPeopleModal } from '../components/insight/WorkforceOutlook';
+import { BottomSheet } from '../components/mobile/BottomSheet';
+import { FlightEstimateTab } from '../features/flight_estimate';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenuAccess } from '../contexts/MenuAccessContext';
 import { useInsightHub } from '../hooks/useInsightHub';
+import { useViewport } from '../hooks/useViewport';
 
 interface InsightHubPageProps {
   source?: 'dataset' | 'database';
 }
 
-type InsightHubTab = 'overview' | 'retirement' | 'standardization' | 'download';
+type InsightHubTab = 'overview' | 'retirement' | 'standardization' | 'flight-estimate' | 'download';
 
 /**
  * Insight Hub page: supports both live database (`source="database"`)
@@ -31,6 +35,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { canEdit } = useMenuAccess();
+  const { isMobile } = useViewport();
 
   const isDatabaseSource = source === 'database';
   const isVisitor = user?.auth_level === 5;
@@ -42,6 +47,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
   const sheetName = isDatabaseSource ? 'fetch_pbnopen' : searchParams.get('sheet_name') ?? 'Sheet1';
 
   const [activeTab, setActiveTab] = useState<InsightHubTab>('overview');
+  const isFlightEstimateTab = isDatabaseSource && activeTab === 'flight-estimate';
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
   const [showRetirementPeople, setShowRetirementPeople] = useState(false);
@@ -58,6 +64,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
   const {
     dashboard,
     isLoading,
+    isRefreshing,
     error,
     activeFilters,
     ageBounds,
@@ -133,19 +140,21 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
       />
 
       {/* Header */}
-      <header className="ih-header border-b border-slate-800 bg-slate-900/95 px-4 pb-4 pt-[4.5rem] backdrop-blur-xs sm:px-6 xl:pr-[360px] xl:pt-4">
+      <header className="ih-header border-b border-slate-800 bg-slate-900/95 px-4 pb-4 pt-4 backdrop-blur-xs sm:px-6 md:pt-[4.5rem] xl:pr-[360px] xl:pt-4">
         <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate(isDatabaseSource ? '/' : '/pbn-analytics')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
-                <path d="M19 12H5m0 0 6 6m-6-6 6-6" />
-              </svg>
-              <span>{isDatabaseSource ? 'Menu utama' : 'PBN Analytics'}</span>
-            </button>
+            {!isMobile && (
+              <button
+                type="button"
+                onClick={() => navigate(isDatabaseSource ? '/' : '/pbn-analytics')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
+                  <path d="M19 12H5m0 0 6 6m-6-6 6-6" />
+                </svg>
+                <span>{isDatabaseSource ? 'Menu utama' : 'PBN Analytics'}</span>
+              </button>
+            )}
 
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-brand-500/30 bg-brand-500/15 text-brand-300">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-5">
@@ -173,7 +182,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
           </div>
 
           <div className="flex items-center gap-2.5">
-            {dashboard && (
+            {dashboard && !isFlightEstimateTab && (
               <button
                 type="button"
                 onClick={() => setIsMobileFiltersOpen((open) => !open)}
@@ -186,7 +195,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
               </button>
             )}
 
-            {isLoading && (
+            {(isLoading || isRefreshing) && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/35 bg-sky-500/15 px-3 py-1 text-xs font-medium text-sky-300">
                 <span className="size-1.5 animate-pulse rounded-full bg-sky-400" />
                 <span>Memperbarui…</span>
@@ -198,6 +207,8 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
 
       {/* Main Content */}
       <main className="mx-auto max-w-[1800px] space-y-5 p-4 sm:p-6">
+        {isRefreshing && dashboard && <InsightRefreshBar />}
+
         {!isDatabaseSource && !datasetId && (
           <section className="ih-panel mx-auto max-w-xl rounded-2xl border border-slate-800 bg-slate-900/75 p-8 text-center">
             <h2 className="text-lg font-bold">No cleaned dataset selected</h2>
@@ -230,7 +241,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
           <>
             {isDatabaseSource && (
               <nav
-                className="ih-panel flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-800 bg-slate-900/75 p-1.5"
+                className="ih-panel no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/75 p-1.5 md:flex-wrap"
                 role="tablist"
                 aria-label="Bagian Insight Hub"
               >
@@ -238,6 +249,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   ['overview', 'Overview'],
                   ['retirement', 'Proyeksi Pensiun'],
                   ['standardization', 'Standardisasi Unit'],
+                  ['flight-estimate', 'Estimasi Biaya Mutasi'],
                   ...(canDownloadData ? [['download', 'Download Data'] as [InsightHubTab, string]] : []),
                 ] as Array<[InsightHubTab, string]>).map(([tab, label]) => (
                   <button
@@ -246,7 +258,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                     role="tab"
                     aria-selected={activeTab === tab}
                     onClick={() => setActiveTab(tab)}
-                    className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+                    className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition ${
                       activeTab === tab
                         ? 'bg-sky-500 text-white shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100'
@@ -259,8 +271,8 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
             )}
 
             {/* Active Filter Chips Strip */}
-            {activeFilterCount > 0 && (
-              <div className="ih-panel flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/75 px-4 py-3 text-xs">
+            {!isFlightEstimateTab && activeFilterCount > 0 && (
+              <div className="ih-panel no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/75 px-4 py-3 text-xs md:flex-wrap">
                 <span className="font-semibold text-slate-400">Filter aktif:</span>
 
                 {hasAgeFilter && effectiveAgeRange && (
@@ -332,8 +344,13 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
               </div>
             )}
 
-            <div className="grid gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
+            {isFlightEstimateTab ? (
+              <FlightEstimateTab />
+            ) : (
+            <div className="relative grid gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
+              {isRefreshing && <InsightStaleOverlay />}
               {/* Filter Sidebar */}
+              {!isMobile && (
               <aside
                 className={`ih-panel h-fit space-y-3 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 ${
                   isMobileFiltersOpen ? 'block' : 'hidden xl:block'
@@ -451,13 +468,14 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                   />
                 )}
               </aside>
+              )}
 
               {/* Analytics Canvas */}
-              <div className="space-y-5">
+              <div className="min-w-0 space-y-5">
                 {(activeTab === 'overview' || !isDatabaseSource) && (
                   <>
                     {/* Executive KPI Strip */}
-                    <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                    <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-3">
                       <div className="rounded-2xl border border-sky-500/35 bg-gradient-to-br from-sky-500/15 via-sky-500/10 to-slate-900/75 p-4">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
                           Jumlah Pegawai
@@ -516,7 +534,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                         )}
                       </div>
 
-                      <div className="ih-panel rounded-2xl border border-slate-800 bg-slate-900/75 p-4">
+                      <div className="ih-panel col-span-2 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 lg:col-span-1">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                           Unit Eselon II Terbesar
                         </p>
@@ -700,6 +718,7 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
                 )}
               </div>
             </div>
+            )}
 
             <p className="text-right font-mono text-[11px] text-slate-500">
               {isDatabaseSource
@@ -709,6 +728,127 @@ export default function InsightHubPage({ source = 'dataset' }: InsightHubPagePro
           </>
         )}
       </main>
+
+      {isMobile && dashboard && !isFlightEstimateTab && (
+        <BottomSheet
+          isOpen={isMobileFiltersOpen}
+          onClose={() => setIsMobileFiltersOpen(false)}
+          title="Filter Parameter"
+          subtitle={canEditParameters ? 'Seluruh grafik diperbarui otomatis.' : 'Mode baca saja.'}
+          footer={(
+            <div className="flex items-center gap-2">
+              {canEditParameters && activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="min-h-[44px] rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 text-xs font-semibold text-rose-200"
+                >
+                  Reset ({activeFilterCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsMobileFiltersOpen(false)}
+                className="btn-primary min-h-[44px] flex-1 justify-center rounded-xl text-xs font-semibold"
+              >
+                Terapkan Filter
+              </button>
+            </div>
+          )}
+        >
+          <div className="space-y-3">
+            {isDatabaseSource && (
+              <label className="block text-xs font-medium text-slate-300">
+                Cari Nama Pegawai
+                <input
+                  type="search"
+                  value={employeeNameSearch}
+                  onChange={(event) => setEmployeeNameSearch(event.target.value)}
+                  placeholder="Kata kunci Nama Gelar..."
+                  disabled={!canEditParameters}
+                  aria-label="Cari nama pegawai Nama Gelar"
+                  className="input mt-1.5 w-full py-2 text-xs"
+                />
+              </label>
+            )}
+            {ageBounds && effectiveAgeRange && (
+              <RangeFilter
+                title="Usia"
+                unitLabel="th"
+                value={effectiveAgeRange}
+                bounds={ageBounds}
+                onChange={setAgeRange}
+                disabled={!canEditParameters}
+              />
+            )}
+            {tenureBounds && effectiveTenureRange && (
+              <RangeFilter
+                title="Lama Menjabat"
+                unitLabel="th"
+                value={effectiveTenureRange}
+                bounds={tenureBounds}
+                onChange={setTenureRange}
+                disabled={!canEditParameters}
+              />
+            )}
+            <CheckboxFilter
+              title="Eselon"
+              options={dashboard.available_filters.eselon}
+              selected={selectedEselon}
+              onChange={setSelectedEselon}
+              disabled={!canEditParameters}
+            />
+            <CheckboxFilter
+              title="Pendidikan"
+              options={dashboard.available_filters.education}
+              selected={selectedEducation}
+              onChange={setSelectedEducation}
+              disabled={!canEditParameters}
+            />
+            <CheckboxFilter
+              title="Region"
+              options={dashboard.available_filters.region}
+              selected={selectedRegion}
+              onChange={setSelectedRegion}
+              disabled={!canEditParameters}
+            />
+            <CheckboxFilter
+              title="Unit Eselon II"
+              options={dashboard.available_filters.unit}
+              selected={selectedUnit}
+              onChange={setSelectedUnit}
+              disabled={!canEditParameters}
+              defaultOpen={false}
+            />
+            <CheckboxFilter
+              title="Rumpun"
+              options={dashboard.available_filters.rumpun}
+              selected={selectedRumpun}
+              onChange={setSelectedRumpun}
+              disabled={!canEditParameters}
+              defaultOpen={false}
+            />
+            {isDatabaseSource && (dashboard.available_filters.zona?.length ?? 0) > 0 && (
+              <CheckboxFilter
+                title="Zona Unit"
+                options={dashboard.available_filters.zona ?? []}
+                selected={selectedZona}
+                onChange={setSelectedZona}
+                disabled={!canEditParameters}
+              />
+            )}
+            {isDatabaseSource && (dashboard.available_filters.unit_region?.length ?? 0) > 0 && (
+              <CheckboxFilter
+                title="Region Unit"
+                options={dashboard.available_filters.unit_region ?? []}
+                selected={selectedUnitRegion}
+                onChange={setSelectedUnitRegion}
+                disabled={!canEditParameters}
+              />
+            )}
+          </div>
+        </BottomSheet>
+      )}
 
       {showStandardModal && canManageStandards && (
         <div

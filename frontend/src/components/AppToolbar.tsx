@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { useNavigate } from 'react-router-dom';
 import * as apiClient from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { useViewport } from '../hooks/useViewport';
 import type { ThemeName } from '../types';
 import {
   getLandingUiMode,
@@ -10,6 +11,8 @@ import {
   setLandingUiMode,
   type LandingUiMode,
 } from '../utils/landingUi';
+import { MobileAccountDrawer } from './mobile/MobileAccountDrawer';
+import { MobileTopBar } from './mobile/MobileTopBar';
 
 type ToolbarDialog = 'patch' | 'unfixed' | 'api' | 'game' | null;
 type ApiTestState = 'idle' | 'checking' | 'online' | 'offline';
@@ -49,6 +52,16 @@ const themeOptions: Array<{
 ];
 
 const PATCH_NOTES = [
+  {
+    version: '2.0',
+    label: '2.0',
+    items: [
+      'Insight Hub — Tab baru Estimasi Biaya Mutasi: simulasi estimasi perjalanan unit-ke-unit berbasis koordinat unit & referensi bandara Indonesia, pemilihan moda otomatis (Darat/Kereta Jawa/Pesawat), peta rute D3 interaktif (pan/zoom, garis feeder, panah lengkung penerbangan, tautan Google Maps & Google Flights), tarif SerpApi cache-first tanpa kedaluwarsa otomatis dengan peringatan > 7 hari, viewer Cache Tarif Tersimpan, Riwayat Sesi & pemulihan instan, serta pengaturan Formula Darat & Plafon SBM kustom.',
+      'Insight Hub — Klasifikasi Zona Unit (Perintis, Berkembang, Mapan, Strategis) pada Peta Standardisasi Unit, modal Standar Unit, filter global sidebar, Download PNG Zona, serta pembatasan tab Download Data khusus akun Level 2–4.',
+      'Menghapus menu terpisah placeholder Simulasi Mutasi karena alur Simulasi Mutasi SDM telah terintegrasi penuh di dalam Insight Hub → Standardisasi Unit.',
+      'Mobile View & Responsiveness (< 768px): menambahkan shell mobile terpadu (MobileTopBar & MobileAccountDrawer) tanpa elemen melayang, AI Chat & Feedback dalam sheet penuh/bawah, tampilan default Mobile Summary Card dengan toggle Kartu | Tabel di seluruh modul operasional, TouchMapGuard pada peta D3, pengerjaan ulang Simulasi Mutasi mobile (bilah aksi sticky, sheet Tambah Manual, Unit Picker dengan status ABK, peta flip Sebelum/Sesudah), serta peringatan optimal desktop pada PBN Analytics.',
+    ],
+  },
   {
     version: '1.7.3',
     label: '1.7.3',
@@ -310,14 +323,21 @@ function ToolbarActionButton({
   );
 }
 
-export function AppToolbar() {
+interface AppToolbarProps {
+  onOpenChat?: () => void;
+  onOpenFeedback?: () => void;
+}
+
+export function AppToolbar({ onOpenChat, onOpenFeedback }: AppToolbarProps = {}) {
   const navigate = useNavigate();
   const { mode, user, logout } = useAuth();
+  const { isMobile } = useViewport();
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => dateTimeFormatter.format(new Date()));
   const [sessionRemainingSeconds, setSessionRemainingSeconds] = useState<number | null>(null);
   const [sessionRefreshing, setSessionRefreshing] = useState(false);
   const [activeDialog, setActiveDialog] = useState<ToolbarDialog>(null);
-  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('1.7.3');
+  const [selectedPatchVersion, setSelectedPatchVersion] = useState<PatchNoteVersion>('2.0');
   const [apiTestState, setApiTestState] = useState<ApiTestState>('idle');
   const [apiDiagnostics, setApiDiagnostics] = useState<apiClient.ApiDiagnostic[]>([]);
   const [apiElapsedMs, setApiElapsedMs] = useState<number | null>(null);
@@ -693,7 +713,58 @@ export function AppToolbar() {
 
   return (
     <>
-      {isToolbarTotallyHidden ? (
+      {isMobile ? (
+        <>
+          <MobileTopBar
+            mode={mode ?? 'guest'}
+            user={user}
+            sessionRemainingSeconds={sessionRemainingSeconds}
+            sessionRefreshing={sessionRefreshing}
+            initials={getInitials(user?.name)}
+            avatarAccentClass={getAvatarAccent(user?.auth_level)}
+            onRefreshSession={() => void refreshAuthenticatedSession()}
+            onOpenChat={onOpenChat}
+            onOpenDrawer={() => setMobileDrawerOpen(true)}
+          />
+          <MobileAccountDrawer
+            isOpen={mobileDrawerOpen}
+            onClose={() => setMobileDrawerOpen(false)}
+            mode={mode ?? 'guest'}
+            user={user}
+            authorityLabel={user ? getAuthorityLabel(user.auth_level) : 'Guest access'}
+            initials={getInitials(user?.name)}
+            avatarAccentClass={getAvatarAccent(user?.auth_level)}
+            currentTime={currentTime}
+            sessionRemainingText={
+              mode === 'user'
+                ? sessionRemainingSeconds === null
+                  ? '--:--:--'
+                  : formatSessionRemaining(sessionRemainingSeconds)
+                : null
+            }
+            sessionRefreshing={sessionRefreshing}
+            isSessionLow={sessionRemainingSeconds !== null && sessionRemainingSeconds < 300}
+            onRefreshSession={() => void refreshAuthenticatedSession()}
+            theme={theme}
+            themeSaving={themeSaving}
+            themeError={themeError}
+            onThemeChange={(nextTheme) => void handleThemeChange(nextTheme)}
+            landingUiMode={landingUiMode}
+            onToggleLandingUi={() => void toggleLandingUi()}
+            onOpenChat={onOpenChat}
+            onOpenFeedback={onOpenFeedback}
+            onOpenApiTest={() => void runApiTest()}
+            onOpenPatchNotes={() => {
+              setSelectedPatchVersion('2.0');
+              setActiveDialog('patch');
+            }}
+            onOpenUnfixedNotes={() => setActiveDialog('unfixed')}
+            onOpenGame={() => setActiveDialog('game')}
+            onOpenAdmin={() => navigate('/admin')}
+            onAccountAction={() => void handleAccountAction()}
+          />
+        </>
+      ) : isToolbarTotallyHidden ? (
         <button
           type="button"
           onClick={() => toggleTotalHide(false)}
@@ -1004,11 +1075,11 @@ export function AppToolbar() {
           }}
         >
           <section
-            className={`app-toolbar-modal w-full rounded-2xl border border-slate-700 bg-slate-900 p-6 text-left shadow-2xl ${
+            className={`app-toolbar-modal max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 text-left shadow-2xl sm:p-6 ${
               activeDialog === 'game'
                 ? 'max-w-3xl'
                 : activeDialog === 'patch'
-                  ? 'flex max-h-[80vh] max-w-2xl flex-col'
+                  ? 'flex max-h-[85dvh] max-w-2xl flex-col overflow-hidden'
                   : activeDialog === 'api'
                     ? 'max-w-2xl'
                     : 'max-w-lg'

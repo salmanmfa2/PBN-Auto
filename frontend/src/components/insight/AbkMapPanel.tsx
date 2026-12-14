@@ -5,7 +5,12 @@ import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zo
 import { feature } from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import type { FeatureCollection, Geometry } from 'geojson';
+import { MobileAbkUnitCards } from '../../features/insight/components/MobileAbkUnitCards';
+import { MobileAbkUnitSheet } from '../../features/insight/components/MobileAbkUnitSheet';
+import { useViewport } from '../../hooks/useViewport';
 import * as apiClient from '../../services/api';
+import { ResponsiveDataView } from '../mobile/ResponsiveDataView';
+import { TouchMapGuard } from '../mobile/TouchMapGuard';
 import {
   buildFilterCacheKey,
   readAbkMapUiPrefs,
@@ -61,6 +66,9 @@ export function AbkMapPanel({
   refreshNonce = 0,
   onOpenStandards,
 }: AbkMapPanelProps) {
+  const { isMobile } = useViewport();
+  const [mapInteractive, setMapInteractive] = useState(false);
+  const [unitViewMode, setUnitViewMode] = useState<'cards' | 'table'>('cards');
   const [initialPrefs] = useState(() => readAbkMapUiPrefs());
   const [data, setData] = useState<PbnAbkMapResponse | null>(null);
   const [provinces, setProvinces] = useState<FeatureCollection<Geometry, ProvinceProperties> | null>(null);
@@ -691,13 +699,13 @@ export function AbkMapPanel({
         {/* Interactive Indonesia Map */}
         <div className="flex flex-col rounded-xl border border-slate-800 bg-slate-950/70 p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1">
+            <div className="no-scrollbar flex flex-nowrap gap-1 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0">
               {REGION_PRESETS.map((vp) => (
                 <button
                   key={vp.key}
                   type="button"
                   onClick={() => applyPreset(vp)}
-                  className={`rounded-lg border px-2 py-0.5 text-[11px] font-medium transition ${
+                  className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-medium transition sm:min-h-0 sm:px-2 sm:py-0.5 ${
                     viewportKey === vp.key
                       ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
                       : 'border-slate-800 text-slate-400 hover:bg-slate-800/70 hover:text-slate-200'
@@ -852,10 +860,18 @@ export function AbkMapPanel({
             </div>
           </div>
 
-          <div
-            className="relative w-full overflow-hidden rounded-lg border border-slate-800/80"
-            style={{ backgroundColor: 'var(--ih-map-ocean)' }}
+          <TouchMapGuard
+            isMobile={isMobile}
+            isInteractive={mapInteractive}
+            onToggleInteractive={() => setMapInteractive((v) => !v)}
+            onZoomIn={() => stepZoom(1.4)}
+            onZoomOut={() => stepZoom(1 / 1.4)}
+            onReset={() => applyPreset(REGION_PRESETS[0])}
           >
+            <div
+              className="relative w-full overflow-hidden rounded-lg border border-slate-800/80"
+              style={{ backgroundColor: 'var(--ih-map-ocean)' }}
+            >
             {isLoading && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/60 text-xs text-slate-300">
                 Memuat peta standar unit…
@@ -960,9 +976,10 @@ export function AbkMapPanel({
               </g>
             </svg>
           </div>
+          </TouchMapGuard>
 
-          {/* Selected Unit Detail Bar */}
-          {selectedUnit ? (
+          {/* Selected Unit Detail Bar (Desktop inline; Mobile opens BottomSheet) */}
+          {!isMobile && selectedUnit ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs">
               <div>
                 <p className="font-bold text-slate-100">
@@ -1032,13 +1049,15 @@ export function AbkMapPanel({
             </div>
           ) : (
             <p className="mt-2.5 text-[11px] text-slate-400">
-              Scroll untuk zoom, drag untuk geser peta, atau klik titik unit kerja untuk melihat detail &amp; relasi Kanwil–KPPN.
+              {isMobile
+                ? 'Ketuk titik unit kerja untuk detail. Gunakan "Aktifkan Geser/Zoom Peta" untuk menggeser/memperbesar peta.'
+                : 'Scroll untuk zoom, drag untuk geser peta, atau klik titik unit kerja untuk melihat detail & relasi Kanwil–KPPN.'}
             </p>
           )}
         </div>
 
         {/* Unit Fulfillment Table */}
-        <div className="flex max-h-[450px] flex-col rounded-xl border border-slate-800 bg-slate-950/50">
+        <div className="flex flex-col rounded-xl border border-slate-800 bg-slate-950/50 md:max-h-[450px]">
           <div className="space-y-2 border-b border-slate-800 p-3">
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -1098,6 +1117,8 @@ export function AbkMapPanel({
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-auto">
+            {(() => {
+              const renderUnitTable = () => (
             <table className="w-full border-collapse text-left text-xs">
               <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/95 text-[10px] uppercase tracking-wider text-slate-400">
                 <tr>
@@ -1243,9 +1264,51 @@ export function AbkMapPanel({
                 )}
               </tbody>
             </table>
+              );
+              if (isMobile) {
+                return (
+                  <div className="p-2.5">
+                    <ResponsiveDataView
+                      mode={unitViewMode}
+                      onChangeMode={setUnitViewMode}
+                      countLabel={`${filteredUnits.length} unit`}
+                      cardContent={(
+                        <MobileAbkUnitCards
+                          units={filteredUnits}
+                          mode={mode}
+                          horizon={horizon}
+                          scheme={scheme}
+                          isZonaMode={isZonaMode}
+                          schemeLabels={schemeLabels}
+                          selectedUnitId={selectedUnitId}
+                          onSelectUnit={setSelectedUnitId}
+                        />
+                      )}
+                      tableContent={<div className="overflow-x-auto">{renderUnitTable()}</div>}
+                    />
+                  </div>
+                );
+              }
+              return renderUnitTable();
+            })()}
           </div>
         </div>
       </div>
+
+      {isMobile && (
+        <MobileAbkUnitSheet
+          unit={selectedUnit}
+          mode={mode}
+          horizon={horizon}
+          scheme={scheme}
+          isZonaMode={isZonaMode}
+          schemeLabels={schemeLabels}
+          canManageStandards={canManageStandards}
+          togglingUnitId={togglingUnitId}
+          onToggleUnitActive={(unit) => void handleToggleUnitActive(unit)}
+          onClose={() => setSelectedUnitId(null)}
+        />
+      )}
         </>
       )}
     </section>

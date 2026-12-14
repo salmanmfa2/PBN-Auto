@@ -32,7 +32,7 @@ export function UnitComparisonDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="performance-comparison-title"
-        className="w-full max-w-5xl rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl sm:p-6"
+        className="max-h-[92dvh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl sm:p-6"
       >
         <header className="mb-4 flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
           <div>

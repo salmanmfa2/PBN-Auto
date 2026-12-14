@@ -1,23 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect } from 'react';
 import type { FeatureCollection, Geometry } from 'geojson';
-import * as apiClient from '../../services/api';
-import type {
-  AbkMutationEmployeeLookupItem,
-  AbkMutationImpactedUnit,
-  AbkMutationImportResponse,
-  AbkMutationSimulationDetailResponse,
-  AbkMutationSimulationSummary,
-  PbnAbkUnitItem,
-} from '../../types';
+import { SimulationMobileView } from '../../features/insight/simulation/components/SimulationMobileView';
+import { formatGap, type SimulationTab } from '../../features/insight/simulation/simulationUtils';
+import { useMutationSimulation } from '../../features/insight/simulation/useMutationSimulation';
+import { useViewport } from '../../hooks/useViewport';
+import type { PbnAbkUnitItem } from '../../types';
 import {
-  classifyStatus,
-  getSchemeLabels,
   STATUS_COLORS,
   type AbkThresholdScheme,
   type HorizonMode,
   type ProvinceProperties,
   type StandardMode,
-  type StatusKey,
 } from './abkMapHelpers';
 import { SimulationBeforeAfterMap } from './SimulationBeforeAfterMap';
 
@@ -30,76 +23,6 @@ interface MutationSimulationPanelProps {
   onClose: () => void;
 }
 
-type SimulationTab = 'moves' | 'impact' | 'map' | 'info';
-
-interface StagedManualMove {
-  employee: AbkMutationEmployeeLookupItem;
-  targetUnit: PbnAbkUnitItem;
-  notes: string;
-}
-
-interface ComputedPair {
-  beforeBez: number;
-  afterBez: number;
-  standard: number | null;
-  beforePct: number | null;
-  afterPct: number | null;
-  beforeGap: number | null;
-  afterGap: number | null;
-  beforeStatus: StatusKey;
-  afterStatus: StatusKey;
-  incoming: number;
-  outgoing: number;
-  net: number;
-}
-
-function computeImpactedMetric(
-  unit: AbkMutationImpactedUnit,
-  mode: StandardMode,
-  horizon: HorizonMode,
-  scheme: AbkThresholdScheme,
-): ComputedPair {
-  const baseBefore = mode === 'total' ? unit.before_total_bezetting : unit.before_staff_bezetting;
-  const baseAfter = mode === 'total' ? unit.after_total_bezetting : unit.after_staff_bezetting;
-  const retBefore = mode === 'total' ? unit.before_retiring_1y_total : unit.before_retiring_1y_staff;
-  const retAfter = mode === 'total' ? unit.after_retiring_1y_total : unit.after_retiring_1y_staff;
-
-  const beforeBez = horizon === 'current' ? baseBefore : Math.max(0, baseBefore - retBefore);
-  const afterBez = horizon === 'current' ? baseAfter : Math.max(0, baseAfter - retAfter);
-  const standard = mode === 'total' ? unit.total_standard : unit.staff_standard;
-
-  const beforePct = standard && standard > 0 ? Math.round((beforeBez * 1000) / standard) / 10 : null;
-  const afterPct = standard && standard > 0 ? Math.round((afterBez * 1000) / standard) / 10 : null;
-  const beforeGap = standard !== null ? beforeBez - standard : null;
-  const afterGap = standard !== null ? afterBez - standard : null;
-  const beforeStatus = classifyStatus(beforeBez, standard, beforePct, scheme);
-  const afterStatus = classifyStatus(afterBez, standard, afterPct, scheme);
-
-  const incoming = mode === 'total' ? unit.incoming_total : unit.incoming_staff;
-  const outgoing = mode === 'total' ? unit.outgoing_total : unit.outgoing_staff;
-  const net = afterBez - beforeBez;
-
-  return {
-    beforeBez,
-    afterBez,
-    standard,
-    beforePct,
-    afterPct,
-    beforeGap,
-    afterGap,
-    beforeStatus,
-    afterStatus,
-    incoming,
-    outgoing,
-    net,
-  };
-}
-
-function formatGap(gap: number | null): string {
-  if (gap === null) return '—';
-  return gap > 0 ? `+${gap}` : `${gap}`;
-}
-
 export function MutationSimulationPanel({
   units,
   provinces,
@@ -108,128 +31,85 @@ export function MutationSimulationPanel({
   scheme,
   onClose,
 }: MutationSimulationPanelProps) {
-  const [simulations, setSimulations] = useState<AbkMutationSimulationSummary[]>([]);
-  const [selectedSimId, setSelectedSimId] = useState<number | null>(null);
-  const [detail, setDetail] = useState<AbkMutationSimulationDetailResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<SimulationTab>('moves');
-  const [isLoadingList, setIsLoadingList] = useState(true);
-  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { isMobile } = useViewport();
+  const sim = useMutationSimulation({ units, mode, horizon, scheme });
+  const {
+    simulations,
+    selectedSimId,
+    setSelectedSimId,
+    detail,
+    activeTab,
+    setActiveTab,
+    isLoadingList,
+    isLoadingDetail,
+    error,
+    setError,
+    notice,
+    showCreateModal,
+    setShowCreateModal,
+    newName,
+    setNewName,
+    newDescription,
+    setNewDescription,
+    isSavingScenario,
+    editName,
+    setEditName,
+    editDescription,
+    setEditDescription,
+    isFinalizing,
+    isReverting,
+    showManualModal,
+    setShowManualModal,
+    empQuery,
+    setEmpQuery,
+    empResults,
+    setEmpResults,
+    hasSearchedEmp,
+    isSearchingEmp,
+    selectedEmp,
+    setSelectedEmp,
+    unitQuery,
+    setUnitQuery,
+    isUnitDropdownOpen,
+    setIsUnitDropdownOpen,
+    selectedTargetUnit,
+    setSelectedTargetUnit,
+    itemNotes,
+    setItemNotes,
+    stagedMoves,
+    setStagedMoves,
+    isAddingItem,
+    removingItemId,
+    showExcelModal,
+    setShowExcelModal,
+    importMode,
+    setImportMode,
+    isUploading,
+    importSummary,
+    fileInputRef,
+    schemeLabels,
+    filteredTargetUnits,
+    computedImpacted,
+    statusChangedCount,
+    canFinalize,
+    canRevert,
+    handleSearchEmployees,
+    handleCreateScenario,
+    handleUpdateScenario,
+    handleDeleteScenario,
+    handleFinalize,
+    handleRevertToFinalized,
+    handleStageManualMove,
+    handleRemoveStagedMove,
+    handleSubmitStagedMoves,
+    handleRemoveItem,
+    handleDownloadTemplate,
+    handleExcelUpload,
+  } = sim;
 
-  // Create / edit scenario state
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newDescription, setNewDescription] = useState('');
-  const [isSavingScenario, setIsSavingScenario] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editDescription, setEditDescription] = useState('');
-
-  // Finalize / revert state
-  const [isFinalizing, setIsFinalizing] = useState(false);
-  const [isReverting, setIsReverting] = useState(false);
-
-  // Manual add modal state
-  const [showManualModal, setShowManualModal] = useState(false);
-  const [empQuery, setEmpQuery] = useState('');
-  const [empResults, setEmpResults] = useState<AbkMutationEmployeeLookupItem[]>([]);
-  const [hasSearchedEmp, setHasSearchedEmp] = useState(false);
-  const [isSearchingEmp, setIsSearchingEmp] = useState(false);
-  const [selectedEmp, setSelectedEmp] = useState<AbkMutationEmployeeLookupItem | null>(null);
-  const [unitQuery, setUnitQuery] = useState('');
-  const [isUnitDropdownOpen, setIsUnitDropdownOpen] = useState(false);
-  const [selectedTargetUnit, setSelectedTargetUnit] = useState<PbnAbkUnitItem | null>(null);
-  const [itemNotes, setItemNotes] = useState('');
-  const [stagedMoves, setStagedMoves] = useState<StagedManualMove[]>([]);
-  const [isAddingItem, setIsAddingItem] = useState(false);
-  const [removingItemId, setRemovingItemId] = useState<number | null>(null);
-
-  // Excel upload modal state
-  const [showExcelModal, setShowExcelModal] = useState(false);
-  const [importMode, setImportMode] = useState<'append' | 'replace'>('append');
-  const [isUploading, setIsUploading] = useState(false);
-  const [importSummary, setImportSummary] = useState<AbkMutationImportResponse | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const schemeLabels = useMemo(() => getSchemeLabels(scheme), [scheme]);
-  const activeUnits = useMemo(
-    () =>
-      units
-        .filter((u) => u.is_active !== false)
-        .sort((a, b) => a.unit_name.localeCompare(b.unit_name)),
-    [units],
-  );
-
-  const syncSummaryFromDetail = useCallback((updated: AbkMutationSimulationDetailResponse) => {
-    setSimulations((prev) =>
-      prev.map((s) =>
-        s.id === updated.id
-          ? {
-              ...s,
-              name: updated.name,
-              description: updated.description,
-              item_count: updated.items.length,
-              is_finalized: updated.is_finalized,
-              has_pending_changes: updated.has_pending_changes,
-              finalized_by: updated.finalized_by,
-              finalized_at: updated.finalized_at,
-              updated_by: updated.updated_by,
-              updated_at: updated.updated_at,
-            }
-          : s,
-      ),
-    );
-  }, []);
-
-  const loadSimulations = useCallback(async (preferId?: number | null) => {
-    setIsLoadingList(true);
-    setError(null);
-    try {
-      const res = await apiClient.listAbkMutationSimulations();
-      setSimulations(res.simulations);
-      setSelectedSimId((prev) => {
-        if (preferId && res.simulations.some((s) => s.id === preferId)) return preferId;
-        if (prev && res.simulations.some((s) => s.id === prev)) return prev;
-        return res.simulations[0]?.id ?? null;
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat daftar skenario simulasi.');
-    } finally {
-      setIsLoadingList(false);
-    }
-  }, []);
-
+  // Escape closes active popups on desktop
   useEffect(() => {
-    void loadSimulations();
-  }, [loadSimulations]);
-
-  const loadDetail = useCallback(async (simId: number) => {
-    setIsLoadingDetail(true);
-    setError(null);
-    try {
-      const res = await apiClient.getAbkMutationSimulationDetail(simId);
-      setDetail(res);
-      setEditName(res.name);
-      setEditDescription(res.description ?? '');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat detail skenario simulasi.');
-    } finally {
-      setIsLoadingDetail(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (selectedSimId === null) {
-      setDetail(null);
-      return;
-    }
-    setImportSummary(null);
-    void loadDetail(selectedSimId);
-  }, [selectedSimId, loadDetail]);
-
-  // Escape closes active popups
-  useEffect(() => {
-    if (!showCreateModal && !showManualModal && !showExcelModal) return;
+    if (isMobile || (!showCreateModal && !showManualModal && !showExcelModal)) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowCreateModal(false);
@@ -239,291 +119,21 @@ export function MutationSimulationPanel({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showCreateModal, showManualModal, showExcelModal]);
+  }, [isMobile, showCreateModal, showManualModal, showExcelModal, setShowCreateModal, setShowManualModal, setShowExcelModal]);
 
-  const handleSearchEmployees = async () => {
-    const q = empQuery.trim();
-    if (q.length < 2) {
-      setError('Masukkan minimal 2 karakter kata kunci untuk mencari pegawai.');
-      return;
-    }
-    setIsSearchingEmp(true);
-    setError(null);
-    setSelectedEmp(null);
-    try {
-      const res = await apiClient.searchAbkMutationEmployees(q, 30);
-      setEmpResults(res.employees);
-      setHasSearchedEmp(true);
-    } catch (err) {
-      setEmpResults([]);
-      setError(err instanceof Error ? err.message : 'Gagal mencari pegawai.');
-    } finally {
-      setIsSearchingEmp(false);
-    }
-  };
-
-  const handleCreateScenario = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!newName.trim()) return;
-    setIsSavingScenario(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const created = await apiClient.createAbkMutationSimulation({
-        name: newName.trim(),
-        description: newDescription.trim() || null,
-      });
-      setNewName('');
-      setNewDescription('');
-      setShowCreateModal(false);
-      setNotice(`Skenario "${created.name}" berhasil dibuat.`);
-      await loadSimulations(created.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membuat skenario simulasi.');
-    } finally {
-      setIsSavingScenario(false);
-    }
-  };
-
-  const handleUpdateScenario = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!detail || !editName.trim()) return;
-    setIsSavingScenario(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const updated = await apiClient.updateAbkMutationSimulation(detail.id, {
-        name: editName.trim(),
-        description: editDescription.trim() || null,
-      });
-      setNotice(`Skenario "${updated.name}" diperbarui.`);
-      await loadSimulations(updated.id);
-      await loadDetail(updated.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memperbarui skenario.');
-    } finally {
-      setIsSavingScenario(false);
-    }
-  };
-
-  const handleDeleteScenario = async () => {
-    if (!detail) return;
-    if (!window.confirm(`Hapus skenario simulasi "${detail.name}" beserta seluruh daftar mutasinya?`)) {
-      return;
-    }
-    setError(null);
-    setNotice(null);
-    try {
-      const deletedName = detail.name;
-      await apiClient.deleteAbkMutationSimulation(detail.id);
-      setDetail(null);
-      setSelectedSimId(null);
-      setActiveTab('moves');
-      setNotice(`Skenario "${deletedName}" dihapus.`);
-      await loadSimulations();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus skenario.');
-    }
-  };
-
-  const handleFinalize = async () => {
-    if (!detail) return;
-    setIsFinalizing(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const updated = await apiClient.finalizeAbkMutationSimulation(detail.id);
-      setDetail(updated);
-      syncSummaryFromDetail(updated);
-      setNotice('Draft mutasi difinalisasi. Ringkasan Dampak & Peta Sebelum/Sesudah telah diperbarui.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memfinalisasi skenario.');
-    } finally {
-      setIsFinalizing(false);
-    }
-  };
-
-  const handleRevertToFinalized = async () => {
-    if (!detail) return;
-    if (!window.confirm('Kembalikan daftar draft mutasi ke versi finalisasi terakhir? Perubahan yang belum difinalisasi akan dibatalkan.')) {
-      return;
-    }
-    setIsReverting(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const updated = await apiClient.revertAbkMutationSimulation(detail.id);
-      setDetail(updated);
-      syncSummaryFromDetail(updated);
-      setNotice('Daftar mutasi dikembalikan ke versi finalisasi terakhir.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengembalikan ke versi finalisasi terakhir.');
-    } finally {
-      setIsReverting(false);
-    }
-  };
-
-  const filteredTargetUnits = useMemo(() => {
-    const q = unitQuery.trim().toLowerCase();
-    return activeUnits.filter((u) => {
-      if (selectedEmp && u.unit_name.toLowerCase() === selectedEmp.unit_name.toLowerCase()) {
-        return false;
-      }
-      if (!q) return true;
-      return [u.unit_name, u.kode_unit, u.kelas, u.provinsi]
-        .some((field) => field?.toLowerCase().includes(q));
-    });
-  }, [activeUnits, unitQuery, selectedEmp]);
-
-  const resetManualEntryInputs = () => {
-    setSelectedEmp(null);
-    setEmpQuery('');
-    setEmpResults([]);
-    setHasSearchedEmp(false);
-    setSelectedTargetUnit(null);
-    setUnitQuery('');
-    setIsUnitDropdownOpen(false);
-    setItemNotes('');
-  };
-
-  const handleStageManualMove = () => {
-    if (!selectedEmp || !selectedTargetUnit) return;
-    setError(null);
-    setStagedMoves((prev) => {
-      const nextItem: StagedManualMove = {
-        employee: selectedEmp,
-        targetUnit: selectedTargetUnit,
-        notes: itemNotes.trim(),
-      };
-      const existingIdx = prev.findIndex((m) => m.employee.nip === selectedEmp.nip);
-      if (existingIdx >= 0) {
-        const copy = [...prev];
-        copy[existingIdx] = nextItem;
-        return copy;
-      }
-      return [...prev, nextItem];
-    });
-    resetManualEntryInputs();
-  };
-
-  const handleRemoveStagedMove = (nip: string) => {
-    setStagedMoves((prev) => prev.filter((m) => m.employee.nip !== nip));
-  };
-
-  const handleSubmitStagedMoves = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!selectedSimId) return;
-
-    const movesToSave: StagedManualMove[] = [...stagedMoves];
-    if (selectedEmp && selectedTargetUnit) {
-      const pendingMove: StagedManualMove = {
-        employee: selectedEmp,
-        targetUnit: selectedTargetUnit,
-        notes: itemNotes.trim(),
-      };
-      const idx = movesToSave.findIndex((m) => m.employee.nip === selectedEmp.nip);
-      if (idx >= 0) movesToSave[idx] = pendingMove;
-      else movesToSave.push(pendingMove);
-    }
-
-    if (movesToSave.length === 0) return;
-
-    setIsAddingItem(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const updated = await apiClient.bulkUpsertAbkMutationSimulationItems(
-        selectedSimId,
-        movesToSave.map((m) => ({
-          nip: m.employee.nip,
-          target_unit_id: m.targetUnit.id,
-          notes: m.notes || null,
-        })),
-      );
-      setDetail(updated);
-      syncSummaryFromDetail(updated);
-      resetManualEntryInputs();
-      setStagedMoves([]);
-      setShowManualModal(false);
-      setNotice(
-        `${movesToSave.length} pegawai ditambahkan ke draft. Klik Finalisasi untuk memperbarui ringkasan & peta.`,
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menambahkan mutasi pegawai.');
-    } finally {
-      setIsAddingItem(false);
-    }
-  };
-
-  const handleRemoveItem = async (itemId: number) => {
-    if (!selectedSimId) return;
-    setRemovingItemId(itemId);
-    setError(null);
-    try {
-      const updated = await apiClient.deleteAbkMutationSimulationItem(selectedSimId, itemId);
-      setDetail(updated);
-      syncSummaryFromDetail(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus baris mutasi.');
-    } finally {
-      setRemovingItemId(null);
-    }
-  };
-
-  const handleDownloadTemplate = async () => {
-    setError(null);
-    try {
-      const blob = await apiClient.downloadAbkMutationSimulationTemplate();
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'template_simulasi_mutasi.xlsx';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunduh template Excel.');
-    }
-  };
-
-  const handleExcelUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file || !selectedSimId) return;
-    setIsUploading(true);
-    setError(null);
-    setNotice(null);
-    setImportSummary(null);
-    try {
-      const res = await apiClient.importAbkMutationSimulationExcel(selectedSimId, file, importMode);
-      setImportSummary(res);
-      setDetail(res.simulation);
-      syncSummaryFromDetail(res.simulation);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengimpor file Excel.');
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const computedImpacted = useMemo(() => {
-    if (!detail || !detail.is_finalized) return [];
-    return detail.impacted_units.map((unit) => ({
-      unit,
-      metric: computeImpactedMetric(unit, mode, horizon, scheme),
-    }));
-  }, [detail, mode, horizon, scheme]);
-
-  const statusChangedCount = useMemo(
-    () => computedImpacted.filter((row) => row.metric.beforeStatus !== row.metric.afterStatus).length,
-    [computedImpacted],
-  );
-
-  const canFinalize = Boolean(
-    detail && detail.has_pending_changes && (detail.items.length > 0 || detail.is_finalized),
-  );
-  const canRevert = Boolean(detail && detail.is_finalized && detail.has_pending_changes);
+  if (isMobile) {
+    return (
+      <SimulationMobileView
+        sim={sim}
+        units={units}
+        provinces={provinces}
+        mode={mode}
+        horizon={horizon}
+        scheme={scheme}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">

@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { splitFragmentPetikanPdf } from '../services/api';
+import { useViewport } from '../hooks/useViewport';
 
 const DEFAULT_START_MARKER = 'Sdr.';
 const DEFAULT_END_MARKER = '(NIP';
@@ -25,6 +26,7 @@ function formatFileSize(bytes: number): string {
 }
 
 export default function FragmentPetikanPage() {
+  const { isMobile, isTablet } = useViewport();
   const [file, setFile] = useState<File | null>(null);
   const [pagesPerFragment, setPagesPerFragment] = useState(2);
   const [startMarker, setStartMarker] = useState(DEFAULT_START_MARKER);
@@ -113,7 +115,7 @@ export default function FragmentPetikanPage() {
   };
 
   return (
-    <main className="fragment-page relative isolate min-h-screen bg-surface-950 px-4 pb-14 pt-24 text-slate-100 sm:px-6 lg:pt-28">
+    <main className="fragment-page relative isolate min-h-screen bg-surface-950 px-3 pb-14 pt-4 text-slate-100 sm:px-6 md:pt-24 lg:pt-28">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_80%_40%_at_50%_-5%,rgba(14,165,233,0.10),transparent)]"
@@ -125,7 +127,7 @@ export default function FragmentPetikanPage() {
           <div className="flex items-start gap-3.5">
             <Link
               to="/"
-              className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              className="mt-1 hidden items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 md:inline-flex"
             >
               <svg
                 aria-hidden="true"
@@ -304,6 +306,7 @@ export default function FragmentPetikanPage() {
                   Halaman per fragment
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     step={1}
                     disabled={busy}
@@ -498,6 +501,13 @@ export default function FragmentPetikanPage() {
 
           {/* Right Column: Live Simulation & Naming Reference */}
           <aside className="space-y-6">
+            <details open={!isMobile && !isTablet} className="group space-y-4">
+              <summary className="mobile-pill flex cursor-pointer list-none items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/80 px-4 py-3 text-xs font-semibold text-slate-200 lg:hidden">
+                <span>Simulasi Pola &amp; Aturan Penamaan</span>
+                <span className="text-sky-300 group-open:hidden">Buka ▾</span>
+                <span className="hidden text-sky-300 group-open:inline">Tutup ▴</span>
+              </summary>
+              <div className="space-y-6 pt-1 lg:pt-0">
             {/* Live Extraction Simulator */}
             <section className="frag-panel rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:p-6">
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
@@ -585,6 +595,8 @@ export default function FragmentPetikanPage() {
                 </li>
               </ul>
             </section>
+              </div>
+            </details>
           </aside>
         </div>
       </div>

@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Spinner } from '../../../components/Spinner';
+import { useViewport } from '../../../hooks/useViewport';
 import type {
   TemplateSlotKey,
   TemplateSlotSummary,
@@ -19,6 +21,10 @@ export function SlotSelector({
   isLoading,
   onSelect,
 }: SlotSelectorProps) {
+  const { isMobile, isTablet } = useViewport();
+  const [isOpenOnMobile, setIsOpenOnMobile] = useState(true);
+  const selectedSlot = slots.find((slot) => slot.slot_key === selectedSlotKey) ?? null;
+
   const grouped = slots.reduce<Record<string, TemplateSlotSummary[]>>((result, slot) => {
     if (!result[slot.module]) result[slot.module] = [];
     result[slot.module].push(slot);
@@ -38,6 +44,17 @@ export function SlotSelector({
             {storageConfigured ? 'Storage Aktif' : 'Bundled Only'}
           </span>
         </div>
+        {(isMobile || isTablet) && (
+          <button
+            type="button"
+            onClick={() => setIsOpenOnMobile((prev) => !prev)}
+            aria-expanded={isOpenOnMobile}
+            className="mt-2.5 flex min-h-[38px] w-full items-center justify-between rounded-xl border border-slate-700 bg-slate-950/70 px-3 text-xs font-semibold text-slate-200 lg:hidden"
+          >
+            <span className="truncate">{selectedSlot ? selectedSlot.display_name : 'Pilih Slot Template'}</span>
+            <span className="shrink-0 text-sky-300">{isOpenOnMobile ? 'Sembunyikan ▴' : 'Daftar Slot ▾'}</span>
+          </button>
+        )}
       </div>
 
       {isLoading ? (
@@ -45,7 +62,7 @@ export function SlotSelector({
           <Spinner size="sm" label="Memuat slot…" />
         </div>
       ) : (
-        <div className="max-h-[62vh] space-y-4 overflow-auto px-3 py-3">
+        <div className={`${isOpenOnMobile ? 'block' : 'hidden lg:block'} max-h-[62vh] space-y-4 overflow-auto px-3 py-3`}>
           {Object.entries(grouped).map(([moduleName, moduleSlots]) => (
             <div key={moduleName}>
               <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -58,7 +75,10 @@ export function SlotSelector({
                     <button
                       key={slot.slot_key}
                       type="button"
-                      onClick={() => onSelect(slot.slot_key)}
+                      onClick={() => {
+                        onSelect(slot.slot_key);
+                        setIsOpenOnMobile(false);
+                      }}
                       className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
                         isSelected
                           ? 'bg-sky-500 text-white shadow-sm'

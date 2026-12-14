@@ -39,6 +39,7 @@ import { UnitComparisonDialog } from '../../components/performance/UnitCompariso
 import { NpkMaksimalUnitsDialog } from '../../components/performance/NpkMaksimalUnitsDialog';
 import { PerformanceRefreshBar, PerformanceStaleOverlay } from '../../components/performance/PerformanceDataStatus';
 import { PerformanceRecordEditor } from '../../components/performance/PerformanceRecordEditor';
+import { EmployeeRosterToolbar } from './components/EmployeeRosterToolbar';
 import { EmployeeTabNoAccessOverlay } from './components/EmployeeTabNoAccessOverlay';
 import { areRecordQueriesEqual } from './utils/recordQueryState';
 
@@ -2635,6 +2636,29 @@ export default function PerformanceAnalysisPage() {
         (conflict) => !correctionConflictResolutions[conflict.nip],
       ).length ?? 0
       : 0;
+  const hasActiveRecordFilters = Boolean(recordSearch)
+    || Object.values(recordFilterDrafts).some((value) => value?.trim());
+  const handleRecordSearchChange = (value: string) => {
+    setRecordSearchDraft(value);
+    setRecordPage(1);
+    if (recordSearchTimer.current !== null) {
+      window.clearTimeout(recordSearchTimer.current);
+    }
+    recordSearchTimer.current = window.setTimeout(() => {
+      recordSearchTimer.current = null;
+      setRecordSearch(value);
+    }, RECORD_SEARCH_DEBOUNCE_MS);
+  };
+  const openCreateEmployee = () => {
+    setRecordMutationNotice(null);
+    setRecordEditorState({ mode: 'create' });
+  };
+  const resetRecordColumnWidths = () => {
+    const defaults = { ...DEFAULT_RECORD_COLUMN_WIDTHS };
+    recordColumnWidthsRef.current = defaults;
+    setRecordColumnWidths(defaults);
+    persistRecordColumnWidths(defaults);
+  };
 
   return (
     <main className="performance-analysis-page relative isolate min-h-screen bg-surface-950 text-slate-100">
@@ -4151,189 +4175,30 @@ export default function PerformanceAnalysisPage() {
             {recordData && isRecordsBusy && (
               <PerformanceStaleOverlay label="Memperbarui daftar pegawai…" />
             )}
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-bold">Data Hasil Ekstraksi Pegawai</h2>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  Menampilkan seluruh kolom sumber, hasil perhitungan NPK, koreksi, unit, eselon, dan status.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="block min-w-64 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Cari Nama atau NIP
-                  <input
-                    type="search"
-                    value={recordSearchDraft}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setRecordSearchDraft(value);
-                      setRecordPage(1);
-                      if (recordSearchTimer.current !== null) {
-                        window.clearTimeout(recordSearchTimer.current);
-                      }
-                      recordSearchTimer.current = window.setTimeout(() => {
-                        recordSearchTimer.current = null;
-                        setRecordSearch(value);
-                      }, RECORD_SEARCH_DEBOUNCE_MS);
-                    }}
-                    maxLength={100}
-                    className="input mt-1.5 normal-case"
-                    placeholder="Masukkan nama atau NIP..."
-                  />
-                </label>
-                {canEditPerformance && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRecordMutationNotice(null);
-                        setRecordEditorState({ mode: 'create' });
-                      }}
-                      disabled={!recordData?.period || isLoadingRecords}
-                      className="btn-primary inline-flex h-9 items-center gap-1.5 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span aria-hidden="true" className="text-base leading-none">+</span>
-                      Tambah Pegawai
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void restorePeriodFormulas()}
-                      disabled={!recordData?.period || formulaRestoreBusy || resyncCalculatedBusy || isLoadingRecords}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {formulaRestoreBusy
-                        ? <Spinner size="sm" label="Memulihkan…" />
-                        : 'Pulihkan Formula Asli'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void resyncPeriodCalculatedFields()}
-                      disabled={!recordData?.period || resyncCalculatedBusy || formulaRestoreBusy || isLoadingRecords}
-                      title="Hitung ulang NKP Perhitungan, Status, dan NKP Akhir dari nilai database saat ini (mis. setelah ubah nilai_koreksi via SQL)"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {resyncCalculatedBusy
-                        ? <Spinner size="sm" label="Menghitung ulang…" />
-                        : 'Resync Skor'}
-                    </button>
-                  </>
-                )}
-                <div role="group" aria-label="Aksi daftar pegawai" className="performance-action-toolbar inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/60 p-1">
-                  <button
-                    type="button"
-                    aria-pressed={isRecordsLiteView}
-                    onClick={toggleRecordsLiteView}
-                    title={isRecordsLiteView ? 'Matikan Lite View' : 'Aktifkan Lite View'}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
-                      isRecordsLiteView
-                        ? 'bg-sky-500/20 text-sky-200'
-                        : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-                    }`}
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
-                      <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                    <span>Lite View</span>
-                    <span className="sr-only">{isRecordsLiteView ? 'aktif' : 'nonaktif'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const defaults = { ...DEFAULT_RECORD_COLUMN_WIDTHS };
-                      recordColumnWidthsRef.current = defaults;
-                      setRecordColumnWidths(defaults);
-                      persistRecordColumnWidths(defaults);
-                    }}
-                    aria-label="Atur ulang lebar kolom daftar pegawai"
-                    title="Atur ulang lebar kolom daftar pegawai"
-                    className="size-8 rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mx-auto size-4">
-                      <path d="M4 7v5h5M20 17v-5h-5" />
-                      <path d="M5.5 12a7 7 0 0 1 12-4.9L20 9m-1.5 3a7 7 0 0 1-12 4.9L4 15" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearRecordFilters}
-                    disabled={
-                      !recordSearch
-                      && !Object.values(recordFilterDrafts).some((value) => value?.trim())
-                    }
-                    aria-label="Bersihkan pencarian dan filter"
-                    title="Bersihkan pencarian dan filter"
-                    className="size-8 rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mx-auto size-4">
-                      <path d="M4 6h16M7 6l1 14h8l1-14M9 6V4h6v2" />
-                      <path d="m10 10 4 4m0-4-4 4" />
-                    </svg>
-                  </button>
-                  {canEditPerformance && (
-                    <button
-                      type="button"
-                      onClick={openBatchCorrection}
-                      disabled={!recordData?.period || batchCorrectionBusy}
-                      aria-label="Batch input koreksi"
-                      title="Batch input koreksi dari file Excel"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
-                        <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-                        <path d="M5 16v4h14v-4" />
-                      </svg>
-                      <span>Batch input koreksi</span>
-                    </button>
-                  )}
-                  {canEditPerformance && (
-                    <button
-                      type="button"
-                      aria-pressed={isCorrectionLogOpen}
-                      onClick={openCorrectionLog}
-                      aria-label="Buka Koreksi Edit Log"
-                      title="Buka Koreksi Edit Log"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-sky-200 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-                    >
-                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2M4 5l2-2" />
-                      </svg>
-                      <span>Koreksi Edit Log</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={openWildcardCompare}
-                    disabled={!recordData?.period}
-                    aria-label="Wildcard Compare"
-                    title="Bandingkan daftar pegawai dengan CSV Kinerja acak"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-violet-200 transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
-                      <path d="M4 7h10m0 0-3-3m3 3-3 3M20 17H10m0 0 3-3m-3 3 3 3" />
-                    </svg>
-                    <span>Wildcard Compare</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void exportRecords()}
-                    disabled={!recordData?.period || recordsExportBusy}
-                    aria-label={recordsExportBusy ? 'Mengekspor daftar pegawai' : 'Unduh daftar pegawai sebagai Excel'}
-                    title={recordsExportBusy ? 'Mengekspor daftar pegawai' : 'Unduh daftar pegawai sebagai Excel'}
-                    className="size-8 rounded-lg text-emerald-300 transition hover:bg-slate-800 hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {recordsExportBusy ? (
-                      <Spinner size="sm" />
-                    ) : (
-                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mx-auto size-4">
-                        <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13l4 4m0-4-4 4" />
-                      </svg>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <EmployeeRosterToolbar
+              search={recordSearchDraft}
+              onSearchChange={handleRecordSearchChange}
+              canEdit={canEditPerformance}
+              hasPeriod={Boolean(recordData?.period)}
+              isLoading={isLoadingRecords}
+              hasActiveFilters={hasActiveRecordFilters}
+              isLiteView={isRecordsLiteView}
+              isCorrectionLogOpen={isCorrectionLogOpen}
+              isBatchBusy={batchCorrectionBusy}
+              isRestoreBusy={formulaRestoreBusy}
+              isResyncBusy={resyncCalculatedBusy}
+              isExporting={recordsExportBusy}
+              onAdd={openCreateEmployee}
+              onBatchCorrection={openBatchCorrection}
+              onCorrectionLog={openCorrectionLog}
+              onRestoreFormulas={() => void restorePeriodFormulas()}
+              onResync={() => void resyncPeriodCalculatedFields()}
+              onToggleLiteView={toggleRecordsLiteView}
+              onResetColumnWidths={resetRecordColumnWidths}
+              onClearFilters={clearRecordFilters}
+              onWildcardCompare={openWildcardCompare}
+              onExport={() => void exportRecords()}
+            />
 
             {recordsExportError && (
               <p role="alert" className="mt-3 break-words text-sm text-rose-300">{recordsExportError}</p>

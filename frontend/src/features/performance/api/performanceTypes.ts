@@ -386,3 +386,79 @@ export interface WildcardCompareResponse {
   difference_count: number;
   differences: WildcardCompareRow[];
 }
+
+export interface PerformanceReportKpiSummary {
+  employee_count: number;
+  average_npk: number | null;
+  average_nkp_awal: number | null;
+  average_nkp_perhitungan: number | null;
+  average_nkp_akhir: number | null;
+  comparison: Record<string, PerformanceMetricComparison>;
+}
+
+export interface PerformanceReportStatusRow {
+  status: string;
+  previous_count: number | null;
+  previous_percentage: number | null;
+  before_correction_count: number;
+  before_correction_percentage: number;
+  current_count: number;
+  current_percentage: number;
+  delta_vs_previous_pp: number | null;
+}
+
+export interface PerformanceReportTopCorrectedUnit {
+  label: string;
+  employee_count: number;
+  correction_count: number;
+  correction_percentage: number;
+}
+
+export interface PerformanceReportCorrectionSummary {
+  count: number;
+  percentage: number;
+  positive_count: number;
+  negative_count: number;
+  upgraded_to_sangat_istimewa_count: number;
+  downgraded_from_sangat_istimewa_count: number;
+  top_corrected_units: PerformanceReportTopCorrectedUnit[];
+}
+
+export interface PerformanceReportGovernanceSummary {
+  hukdis_count: number;
+  hukdis_delta: number | null;
+  dampak_pelanggaran_count: number;
+  dampak_pelanggaran_delta: number | null;
+  dampak_perilaku_count: number;
+  dampak_perilaku_delta: number | null;
+}
+
+export interface PerformanceReportEselonItem {
+  eselon: string;
+  employee_count: number;
+  average_nkp_akhir: number | null;
+  sangat_istimewa_count: number;
+  sangat_istimewa_percentage: number;
+}
+
+export interface PerformanceReportSummaryResponse {
+  period: string;
+  quarter: string;
+  year: string;
+  previous_period: string | null;
+  unit_eselon_ii_filter: string[];
+  eselon_filter: string[];
+  unit_label: string;
+  eselon_label: string;
+  has_custom_units: boolean;
+  kpi: PerformanceReportKpiSummary;
+  status_rows: PerformanceReportStatusRow[];
+  correction: PerformanceReportCorrectionSummary;
+  governance: PerformanceReportGovernanceSummary;
+  npk_maksimal_top5: PerformanceOverviewUnitNpkMaksimal[];
+  npk_maksimal_lowest5: PerformanceOverviewUnitNpkMaksimal[];
+  unit_sangat_istimewa: PerformanceOverviewUnitSangatIstimewa[];
+  eselon_summary: PerformanceReportEselonItem[];
+  generated_by: string;
+  generated_at: string;
+}

@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from datetime import date, datetime
 from io import BytesIO
 from unittest.mock import patch
@@ -72,6 +72,24 @@ class PbnDashboardTests(unittest.TestCase):
                 "Agama": ["Islam", "Kristen", "Islam", "Hindu"],
             })
         })
+
+    def test_dashboard_result_cache_reuses_repeated_filters(self) -> None:
+        source = DatasetStore.get(self.dataset_id)["Sheet1"]
+        filters = PbnDashboardFilters(name="cache-proof")
+        with patch(
+            "app.repositories.pbn_dashboard_repository.load_pbnopen_source",
+            return_value=source,
+        ):
+            results = [
+                build_pbnopen_dashboard(
+                    filters,
+                    today=date(2026, 1, 1),
+                    use_cache=True,
+                )
+                for _ in range(4)
+            ]
+
+        self.assertIs(results[-1], results[-2])
 
     def test_database_dashboard_uses_same_aggregations_and_filters(self) -> None:
         source = DatasetStore.get(self.dataset_id)["Sheet1"]

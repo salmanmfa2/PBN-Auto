@@ -58,7 +58,7 @@ export function FeatureCard({
       aria-label={isFavorite ? `Lepas sematan ${feature.title}` : `Sematkan ${feature.title}`}
       aria-pressed={isFavorite}
       title={isFavorite ? 'Lepas sematan' : 'Sematkan menu'}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:h-8 sm:w-8 ${
         isFavorite
           ? 'border-amber-500/35 bg-amber-500/15 text-amber-300'
           : 'border-transparent text-slate-400 hover:border-slate-700 hover:bg-slate-800/80 hover:text-slate-200'

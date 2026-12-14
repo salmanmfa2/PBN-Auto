@@ -10,6 +10,8 @@ import type {
   MpkDocumentVersionFields,
 } from '../types';
 import { Spinner } from '../components/Spinner';
+import { useViewport } from '../hooks/useViewport';
+import { MobileMpkCardList } from '../features/mpk/components/MobileMpkCardList';
 
 const MPK_FIXED_CLUSTERS: MpkCluster[] = [
   'Mutasi',
@@ -136,6 +138,7 @@ function PasswordToggleButton({
 
 export default function MpkDocumentPage() {
   const navigate = useNavigate();
+  const { isMobile } = useViewport();
   const { canEdit } = useMenuAccess();
   const canManageDocuments = canEdit('progress-bahan');
 
@@ -607,7 +610,7 @@ export default function MpkDocumentPage() {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <main className="mpk-doc-page relative isolate min-h-screen overflow-x-clip bg-surface-950 px-4 pb-16 pt-24 text-slate-100 sm:px-6 sm:pt-28 lg:px-8">
+    <main className="mpk-doc-page relative isolate min-h-screen overflow-x-clip bg-surface-950 px-3 pb-16 pt-4 text-slate-100 md:px-6 md:pt-24 lg:px-8 lg:pt-28">
       {/* Ambient Radial Glow & Subtle Grid */}
       <div
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_80%_45%_at_50%_-10%,rgba(14,165,233,0.14),transparent)]"
@@ -631,7 +634,7 @@ export default function MpkDocumentPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-sky-300 transition hover:border-sky-500/40 hover:bg-slate-800 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  className="hidden items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-sky-300 transition hover:border-sky-500/40 hover:bg-slate-800 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:inline-flex"
                 >
                   <span aria-hidden="true">←</span> Kembali ke Dashboard
                 </button>
@@ -817,7 +820,7 @@ export default function MpkDocumentPage() {
           </div>
 
           {/* Quick Cluster Pills Bar */}
-          <div className="mpk-subpanel flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-slate-950/35 px-5 py-2.5">
+          <div className="mpk-subpanel no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-slate-950/35 px-4 py-2.5 sm:px-5">
             <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Cluster:
             </span>
@@ -882,7 +885,9 @@ export default function MpkDocumentPage() {
             </div>
           ) : (
             <>
-              <div className="max-h-[68vh] overflow-auto">
+              {(() => {
+                const tableEl = (
+                  <div className="max-h-[68vh] overflow-auto">
                 <table className="w-full table-auto text-left text-xs">
                   <thead className="mpk-table-head sticky top-0 z-10 border-b border-slate-800 bg-slate-900/95 text-[11px] uppercase tracking-wider text-slate-300 backdrop-blur-md">
                     <tr>
@@ -1114,6 +1119,24 @@ export default function MpkDocumentPage() {
                   </tbody>
                 </table>
               </div>
+                );
+                return isMobile ? (
+                  <MobileMpkCardList
+                    records={records}
+                    canManageDocuments={canManageDocuments}
+                    isSaving={isSaving}
+                    formatDate={formatDate}
+                    formatRelativeAge={formatRelativeAge}
+                    getClusterBadge={clusterBadge}
+                    onOpenDetail={setDetailRecord}
+                    onOpenDocument={openDocument}
+                    onAction={requestMutation}
+                    tableContent={tableEl}
+                  />
+                ) : (
+                  tableEl
+                );
+              })()}
 
               {/* Pagination Footer */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-5 py-4 text-xs text-slate-400">
@@ -1157,7 +1180,7 @@ export default function MpkDocumentPage() {
           }}
         >
           <section
-            className="mpk-modal w-full max-w-xl rounded-3xl border border-slate-700/80 bg-slate-900 p-6 shadow-2xl ring-1 ring-inset ring-white/10"
+            className="mpk-modal max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-700/80 bg-slate-900 p-5 shadow-2xl ring-1 ring-inset ring-white/10 sm:p-6"
             role="dialog"
             aria-modal="true"
             aria-labelledby="mpk-detail-title"
@@ -1247,7 +1270,7 @@ export default function MpkDocumentPage() {
           }}
         >
           <section
-            className="mpk-modal w-full max-w-2xl rounded-3xl border border-slate-700/80 bg-slate-900 p-5 shadow-2xl ring-1 ring-inset ring-white/10 sm:p-6"
+            className="mpk-modal max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-700/80 bg-slate-900 p-5 shadow-2xl ring-1 ring-inset ring-white/10 sm:p-6"
             role="dialog"
             aria-modal="true"
             aria-labelledby="mpk-form-title"

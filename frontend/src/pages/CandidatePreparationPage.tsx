@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import MutationTalentFinder from '../components/MutationTalentFinder';
 import * as apiClient from '../services/api';
 import { useMenuAccess } from '../contexts/MenuAccessContext';
+import { useViewport } from '../hooks/useViewport';
 import type {
   CandidatePreparationCandidate,
   CandidatePreparationCandidateUpdatePayload,
@@ -114,8 +115,10 @@ function PriorityBadge({ priority }: { priority: CandidatePreparationPriority })
 
 export default function CandidatePreparationPage() {
   const navigate = useNavigate();
+  const { isMobile, isTablet } = useViewport();
   const { canEdit } = useMenuAccess();
   const canEditWorkspaces = canEdit('penyusunan-kandidat');
+  const [showMobileWorkspaceList, setShowMobileWorkspaceList] = useState(true);
 
   const [workspaces, setWorkspaces] = useState<CandidatePreparationWorkspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
@@ -436,12 +439,12 @@ export default function CandidatePreparationPage() {
   };
 
   return (
-    <main className="min-h-screen bg-surface-950 px-4 pb-16 pt-24 text-slate-100 sm:px-6">
+    <main className="min-h-screen bg-surface-950 px-3 pb-16 pt-4 text-slate-100 sm:px-6 md:pt-24">
       <div className="mx-auto max-w-[1728px] space-y-6">
         {/* Top Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-surface-800 pb-5">
           <div>
-            <nav aria-label="Breadcrumb" className="mb-1.5 flex items-center gap-2 text-xs text-slate-400">
+            <nav aria-label="Breadcrumb" className="mb-1.5 hidden items-center gap-2 text-xs text-slate-400 md:flex">
               <button
                 type="button"
                 onClick={() => navigate('/')}
@@ -525,7 +528,22 @@ export default function CandidatePreparationPage() {
         <div className="grid gap-6 xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
           {/* Left Sidebar: Workspace Directory */}
           <aside className="space-y-3">
-            <section className="rounded-2xl border border-surface-700/80 bg-surface-900 p-4 shadow-sm">
+            {(isMobile || isTablet) && (
+              <button
+                type="button"
+                onClick={() => setShowMobileWorkspaceList((prev) => !prev)}
+                aria-expanded={showMobileWorkspaceList}
+                className="mobile-pill flex min-h-[42px] w-full items-center justify-between rounded-xl border border-surface-700 bg-surface-900 px-3.5 text-xs font-semibold text-slate-200 xl:hidden"
+              >
+                <span className="truncate">
+                  {activeWorkspace ? `Workspace: ${activeWorkspace.workspace_name}` : 'Daftar Workspace'}
+                </span>
+                <span className="shrink-0 text-sky-300">
+                  {showMobileWorkspaceList ? 'Tutup ▴' : `Daftar Workspace (${workspaces.length}) ▾`}
+                </span>
+              </button>
+            )}
+            <section className={`${showMobileWorkspaceList ? 'block' : 'hidden xl:block'} rounded-2xl border border-surface-700/80 bg-surface-900 p-4 shadow-sm`}>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-100">Workspace Saya</h2>
                 <span className="rounded-full border border-surface-700 bg-surface-800 px-2.5 py-0.5 text-xs font-medium text-slate-300">
@@ -579,7 +597,10 @@ export default function CandidatePreparationPage() {
                       >
                         <button
                           type="button"
-                          onClick={() => setActiveWorkspaceId(workspace.id)}
+                          onClick={() => {
+                            setActiveWorkspaceId(workspace.id);
+                            if (isMobile || isTablet) setShowMobileWorkspaceList(false);
+                          }}
                           className="w-full p-3.5 text-left"
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -994,7 +1015,7 @@ export default function CandidatePreparationPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="talent-finder-modal-title"
-            className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-surface-700 bg-surface-900 shadow-2xl"
+            className="flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-surface-700 bg-surface-900 shadow-2xl"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-800 px-6 py-4">
               <div>
@@ -1051,7 +1072,7 @@ export default function CandidatePreparationPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="candidate-edit-modal-title"
-            className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-surface-700 bg-surface-900 p-6 shadow-2xl"
+            className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-surface-700 bg-surface-900 p-4 shadow-2xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3 border-b border-surface-800 pb-4">
               <div>

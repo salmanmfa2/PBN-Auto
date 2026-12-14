@@ -382,3 +382,87 @@ class PerformanceCorrectionEditLogPage(BaseModel):
     page_size: int
     total: int
     records: list[PerformanceCorrectionEditLogRead]
+
+
+class PerformanceReportKpiSummary(BaseModel):
+    employee_count: int
+    average_npk: float | None = None
+    average_nkp_awal: float | None = None
+    average_nkp_perhitungan: float | None = None
+    average_nkp_akhir: float | None = None
+    comparison: dict[str, PerformanceMetricComparison] = Field(default_factory=dict)
+
+
+class PerformanceReportStatusRow(BaseModel):
+    status: str
+    previous_count: int | None = None
+    previous_percentage: float | None = None
+    before_correction_count: int
+    before_correction_percentage: float
+    current_count: int
+    current_percentage: float
+    delta_vs_previous_pp: float | None = None
+
+
+class PerformanceReportTopCorrectedUnit(BaseModel):
+    label: str
+    employee_count: int
+    correction_count: int
+    correction_percentage: float
+
+
+class PerformanceReportCorrectionSummary(BaseModel):
+    count: int
+    percentage: float
+    positive_count: int
+    negative_count: int
+    upgraded_to_sangat_istimewa_count: int
+    downgraded_from_sangat_istimewa_count: int
+    top_corrected_units: list[PerformanceReportTopCorrectedUnit] = Field(
+        default_factory=list
+    )
+
+
+class PerformanceReportGovernanceSummary(BaseModel):
+    hukdis_count: int
+    hukdis_delta: int | None = None
+    dampak_pelanggaran_count: int
+    dampak_pelanggaran_delta: int | None = None
+    dampak_perilaku_count: int
+    dampak_perilaku_delta: int | None = None
+
+
+class PerformanceReportEselonItem(BaseModel):
+    eselon: str
+    employee_count: int
+    average_nkp_akhir: float | None = None
+    sangat_istimewa_count: int
+    sangat_istimewa_percentage: float
+
+
+class PerformanceReportSummaryResponse(BaseModel):
+    period: str
+    quarter: str
+    year: str
+    previous_period: str | None = None
+    unit_eselon_ii_filter: list[str] = Field(default_factory=list)
+    eselon_filter: list[str] = Field(default_factory=list)
+    unit_label: str
+    eselon_label: str
+    has_custom_units: bool
+    kpi: PerformanceReportKpiSummary
+    status_rows: list[PerformanceReportStatusRow] = Field(default_factory=list)
+    correction: PerformanceReportCorrectionSummary
+    governance: PerformanceReportGovernanceSummary
+    npk_maksimal_top5: list[PerformanceOverviewUnitNpkMaksimal] = Field(
+        default_factory=list
+    )
+    npk_maksimal_lowest5: list[PerformanceOverviewUnitNpkMaksimal] = Field(
+        default_factory=list
+    )
+    unit_sangat_istimewa: list[PerformanceOverviewUnitSangatIstimewa] = Field(
+        default_factory=list
+    )
+    eselon_summary: list[PerformanceReportEselonItem] = Field(default_factory=list)
+    generated_by: str
+    generated_at: str

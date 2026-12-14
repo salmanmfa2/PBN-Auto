@@ -445,7 +445,7 @@ export default function MutationAnalysisPage() {
   };
 
   return (
-    <main className="min-h-screen bg-surface-950 px-4 pb-12 pt-24 text-slate-100 sm:px-6">
+    <main className="min-h-screen overflow-x-hidden bg-surface-950 px-3 pb-12 pt-4 text-slate-100 sm:px-6 md:pt-24">
       <div className="mx-auto max-w-[1728px]">
         <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -453,11 +453,11 @@ export default function MutationAnalysisPage() {
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                className="text-sm text-slate-400 hover:text-slate-200"
+                className="hidden text-sm text-slate-400 hover:text-slate-200 md:inline"
               >
                 Beranda
               </button>
-              <span className="text-slate-600">/</span>
+              <span className="hidden text-slate-600 md:inline">/</span>
               <span className="text-sm text-slate-300">Analisis Mutasi/Promosi</span>
               <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300">
                 Experimental
@@ -497,7 +497,7 @@ export default function MutationAnalysisPage() {
               type="button"
               disabled={number > step}
               onClick={() => setStep(number as WorkflowStep)}
-              className={`rounded-xl border px-3 py-3 text-sm ${
+              className={`rounded-xl border px-2 py-2.5 text-xs font-medium sm:px-3 sm:py-3 sm:text-sm ${
                 step === number
                   ? 'border-brand-500/50 bg-brand-500/10 text-slate-100'
                   : number < step
@@ -505,7 +505,10 @@ export default function MutationAnalysisPage() {
                     : 'border-surface-800 bg-surface-950 text-slate-600'
               }`}
             >
-              Langkah {number}
+              <span className="sm:hidden">
+                {number}. {number === 1 ? 'Upload' : number === 2 ? 'Olah' : 'Hasil'}
+              </span>
+              <span className="hidden sm:inline">Langkah {number}</span>
             </button>
           ))}
         </nav>

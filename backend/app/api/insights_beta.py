@@ -46,7 +46,7 @@ def get_pbnopen_dashboard(
     db: Session = Depends(get_history_db),
 ):
     try:
-        return build_pbnopen_dashboard(filters, db=db)
+        return build_pbnopen_dashboard(filters, db=db, use_cache=True)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -153,7 +153,7 @@ def get_pbnopen_abk_map_endpoint(
     db: Session = Depends(get_history_db),
 ):
     try:
-        return get_pbnopen_abk_map(filters, db)
+        return get_pbnopen_abk_map(filters, db, use_cache=True)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:

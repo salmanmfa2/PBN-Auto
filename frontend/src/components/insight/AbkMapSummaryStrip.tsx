@@ -90,8 +90,8 @@ export function AbkMapSummaryStrip({
 }: AbkMapSummaryStripProps) {
   if (scheme === 'zona') {
     return (
-      <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-        {ZONA_CARD_META.map((card) => {
+      <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+        {ZONA_CARD_META.map((card, index) => {
           const isPressed = zonaFilter === card.key;
           return (
             <button
@@ -100,6 +100,8 @@ export function AbkMapSummaryStrip({
               aria-pressed={isPressed}
               onClick={() => onToggleZona(card.key)}
               className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                index === ZONA_CARD_META.length - 1 ? 'col-span-2 lg:col-span-1' : ''
+              } ${
                 isPressed ? card.activeClass : card.idleClass
               }`}
             >
@@ -118,11 +120,11 @@ export function AbkMapSummaryStrip({
   }
 
   return (
-    <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-5">
       <button
         type="button"
         onClick={() => onSelectStatus('all')}
-        className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+        className={`col-span-2 rounded-xl border px-3.5 py-2.5 text-left transition lg:col-span-1 ${
           statusFilter === 'all'
             ? 'border-sky-500/50 bg-sky-500/10'
             : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'

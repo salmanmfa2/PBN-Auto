@@ -117,7 +117,10 @@ function AppRoutes() {
     <>
       {mode && (
         <>
-          <AppToolbar />
+          <AppToolbar
+            onOpenChat={user ? () => setActiveWidget('chat') : undefined}
+            onOpenFeedback={user ? () => setActiveWidget('feedback') : undefined}
+          />
           {user && (
             <>
               <ChatWidget

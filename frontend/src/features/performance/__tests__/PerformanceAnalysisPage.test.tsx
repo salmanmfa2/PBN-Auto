@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   getPerformanceRecordFilterOptions: vi.fn(),
   updatePerformanceRecord: vi.fn(),
   downloadPerformanceRecordsExcel: vi.fn(),
+  getPerformanceReportSummary: vi.fn(),
+  downloadPerformanceReportPptx: vi.fn(),
   currentAuthLevel: 3 as 1 | 2 | 3 | 4 | 5,
 }));
 
@@ -25,6 +27,8 @@ vi.mock('../api/performanceApi', () => ({
   getPerformanceRecordFilterOptions: mocks.getPerformanceRecordFilterOptions,
   updatePerformanceRecord: mocks.updatePerformanceRecord,
   downloadPerformanceRecordsExcel: mocks.downloadPerformanceRecordsExcel,
+  getPerformanceReportSummary: mocks.getPerformanceReportSummary,
+  downloadPerformanceReportPptx: mocks.downloadPerformanceReportPptx,
   getPerformanceEmployeeSources: vi.fn().mockResolvedValue([]),
   getPerformanceCorrectionSourcePeriods: vi.fn().mockResolvedValue([]),
 }));
@@ -578,6 +582,7 @@ describe('PerformanceAnalysisPage characterization', () => {
       renderPage();
 
       await screen.findByRole('heading', { name: 'Analisis Kinerja DJPb' });
+      expect(screen.getByRole('button', { name: 'Cetak Laporan' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Kelola dataset/i })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('tab', { name: 'Daftar Pegawai' }));

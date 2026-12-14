@@ -1,8 +1,10 @@
-﻿from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 import math
 from numbers import Real
+from threading import RLock
+from time import monotonic
 from typing import Any, NamedTuple
 
 import pandas as pd
@@ -31,6 +33,58 @@ COLUMN_ALIASES = {
 
 RETIREMENT_60_ESELON_IDS = frozenset({2, 11})
 UNSET_ZONA_LABEL = "Belum Diatur"
+
+_DERIVED_CACHE_TTL_SECONDS = 300.0
+_MAX_DASHBOARD_RESULT_CACHE = 64
+_MAX_ABK_RESULT_CACHE = 16
+_dashboard_result_cache: OrderedDict[
+    tuple[Any, ...],
+    tuple[float, dict[str, Any]],
+] = OrderedDict()
+_abk_result_cache: OrderedDict[
+    tuple[Any, ...],
+    tuple[float, dict[str, Any]],
+] = OrderedDict()
+_derived_cache_lock = RLock()
+
+
+def _filters_cache_key(filters: PbnDashboardFilters) -> tuple[Any, ...]:
+    normalized: list[tuple[str, Any]] = []
+    for key, value in filters.model_dump().items():
+        if isinstance(value, list):
+            normalized.append((key, tuple(sorted(str(item) for item in value))))
+        elif isinstance(value, str):
+            normalized.append((key, value.strip().casefold()))
+        else:
+            normalized.append((key, value))
+    return tuple(sorted(normalized))
+
+
+def _cache_read(
+    cache: OrderedDict[tuple[Any, ...], tuple[float, dict[str, Any]]],
+    key: tuple[Any, ...],
+) -> dict[str, Any] | None:
+    entry = cache.get(key)
+    if entry is None:
+        return None
+    stored_at, value = entry
+    if monotonic() - stored_at > _DERIVED_CACHE_TTL_SECONDS:
+        cache.pop(key, None)
+        return None
+    cache.move_to_end(key)
+    return value
+
+
+def _cache_write(
+    cache: OrderedDict[tuple[Any, ...], tuple[float, dict[str, Any]]],
+    key: tuple[Any, ...],
+    value: dict[str, Any],
+    max_size: int,
+) -> None:
+    cache[key] = (monotonic(), value)
+    cache.move_to_end(key)
+    while len(cache) > max_size:
+        cache.popitem(last=False)
 
 
 def _load_unit_zona_by_name(db: Any) -> dict[str, str | None]:
@@ -75,6 +129,7 @@ class FilteredDashboardData(NamedTuple):
     original_source: pd.DataFrame
     columns: dict[str, Any]
     ages: pd.Series
+    tenure: pd.Series
     age_range: dict[str, int]
     tenure_range: dict[str, int]
     sheet_name: str
@@ -169,6 +224,16 @@ def _display_category(value: Any) -> str:
         return "Tidak diketahui"
     text = str(value).strip()
     return text or "Tidak diketahui"
+
+
+def _display_categories(values: pd.Series) -> list[str]:
+    """Vectorized ``_display_category`` for whole category columns."""
+
+    if values.empty:
+        return []
+    texts = values.astype("string").str.strip()
+    texts = texts.mask(values.isna() | texts.eq(""), "Tidak diketahui")
+    return texts.tolist()
 
 
 def _parse_birth_date(value: Any) -> date | None:
@@ -388,6 +453,123 @@ def _build_retirement_forecast(
     return forecast
 
 
+def _build_retirement_summary(
+    source: pd.DataFrame,
+    columns: Mapping[str, Any],
+    today: date,
+) -> tuple[int, list[dict[str, Any]]]:
+    """Count and forecast retirements in a single pass over the source rows.
+
+    ``_count_nearing_retirement`` and ``_build_retirement_forecast`` used to
+    walk the frame twice with ``iterrows``; this walks it once with plain tuples.
+    """
+
+    birth_date_column = next(
+        (
+            column
+            for column in source.columns
+            if _normalize_column_name(column) == "tanggallahir"
+        ),
+        None,
+    )
+    eselon_id_column = next(
+        (
+            column
+            for column in source.columns
+            if _normalize_column_name(column) == "eselonid"
+        ),
+        None,
+    )
+    eselon_label_column = next(
+        (
+            column
+            for column in source.columns
+            if _normalize_column_name(column) == "eselon"
+        ),
+        None,
+    )
+    if birth_date_column is None or (
+        eselon_id_column is None and eselon_label_column is None
+    ):
+        return 0, []
+
+    longest_months = RETIREMENT_HORIZONS[-1][0]
+    longest_end = _add_months(today, longest_months)
+    birth_position = source.columns.get_loc(birth_date_column)
+    eselon_id_position = (
+        source.columns.get_loc(eselon_id_column)
+        if eselon_id_column is not None
+        else None
+    )
+    eselon_label_position = (
+        source.columns.get_loc(eselon_label_column)
+        if eselon_label_column is not None
+        else None
+    )
+    unit_position = source.columns.get_loc(columns["unit"])
+    eselon_position = source.columns.get_loc(columns["eselon"])
+
+    entries: list[tuple[date, str, str]] = []
+    for row in source.itertuples(index=False, name=None):
+        birth_date = _parse_birth_date(row[birth_position])
+        if birth_date is None:
+            continue
+        eselon_id = 0
+        if eselon_id_position is not None:
+            try:
+                eselon_id = int(row[eselon_id_position])
+            except (TypeError, ValueError):
+                eselon_id = 0
+        elif eselon_label_position is not None:
+            label = _display_category(row[eselon_label_position]).casefold()
+            if label in {"ii.a", "fungs. ahli madya"}:
+                eselon_id = 2 if label == "ii.a" else 11
+        retirement_age = 60 if eselon_id in RETIREMENT_60_ESELON_IDS else 58
+        retirement_date = _add_months(birth_date, retirement_age * 12)
+        if today < retirement_date <= longest_end:
+            entries.append(
+                (
+                    retirement_date,
+                    _eselon_group(row[eselon_position]),
+                    _display_category(row[unit_position]),
+                )
+            )
+
+    three_month_end = _add_months(today, 3)
+    count = sum(1 for retirement_date, _, _ in entries if retirement_date <= three_month_end)
+
+    forecast: list[dict[str, Any]] = []
+    for months, label in RETIREMENT_HORIZONS:
+        horizon_end = _add_months(today, months)
+        selected = [
+            (eselon_group, unit)
+            for retirement_date, eselon_group, unit in entries
+            if retirement_date <= horizon_end
+        ]
+        eselon_counts = Counter(eselon_group for eselon_group, _ in selected)
+        unit_counts = Counter(unit for _, unit in selected)
+        forecast.append(
+            {
+                "months": months,
+                "label": label,
+                "total": len(selected),
+                "by_eselon": [
+                    {"label": group, "count": eselon_counts[group]}
+                    for group in ESELON_GROUP_ORDER
+                    if eselon_counts.get(group)
+                ],
+                "top_units": [
+                    {"label": unit, "count": count_value}
+                    for unit, count_value in sorted(
+                        unit_counts.items(),
+                        key=lambda item: (-item[1], item[0].casefold()),
+                    )[:5]
+                ],
+            }
+        )
+    return count, forecast
+
+
 def _distribution(values: list[str], total: int) -> list[dict[str, Any]]:
     counts = Counter(values)
     return [
@@ -539,6 +721,7 @@ def _filter_dashboard_data(
         original_source=original_source,
         columns=columns,
         ages=ages,
+        tenure=tenure,
         age_range=age_range,
         tenure_range=tenure_range,
         sheet_name=sheet_name,
@@ -546,14 +729,13 @@ def _filter_dashboard_data(
 
 
 def _available_values(source: pd.DataFrame, column: Any) -> list[str]:
-    return sorted(
-        {
-            _display_category(value)
-            for value in source[column]
-            if _display_category(value) != "Tidak diketahui"
-        },
-        key=str.casefold,
-    )
+    raw = source[column]
+    present = raw[raw.notna()]
+    if present.empty:
+        return []
+    texts = present.astype(str).str.strip()
+    texts = texts[texts != ""]
+    return sorted(set(texts.tolist()), key=str.casefold)
 
 
 def build_pbn_dashboard(
@@ -572,21 +754,53 @@ def build_pbnopen_dashboard(
     filters: PbnDashboardFilters,
     today: date | None = None,
     db: Any = None,
+    use_cache: bool = False,
 ) -> dict[str, Any]:
+    effective_today = today or date.today()
+    cache_key: tuple[Any, ...] | None = None
+    generation_before = pbn_dashboard_repository.get_source_generation()
+    revision_before = unit_standard_service.get_standards_revision()
+    if use_cache:
+        cache_key = (
+            generation_before,
+            revision_before,
+            _filters_cache_key(filters),
+            effective_today,
+        )
+        with _derived_cache_lock:
+            cached = _cache_read(_dashboard_result_cache, cache_key)
+        if cached is not None:
+            return cached
+
     source = pbn_dashboard_repository.load_pbnopen_source()
+    generation_loaded = pbn_dashboard_repository.get_source_generation()
+    revision_loaded = unit_standard_service.get_standards_revision()
     data = _filter_dashboard_data(
         source,
         filters,
         "fetch_pbnopen",
-        today,
+        effective_today,
         db=db,
     )
-    return _build_dashboard_result(
+    result = _build_dashboard_result(
         data,
         "pbncleaner.fetch_pbnopen",
-        today or date.today(),
+        effective_today,
         db=db,
     )
+
+    if cache_key is not None:
+        generation_after = pbn_dashboard_repository.get_source_generation()
+        revision_after = unit_standard_service.get_standards_revision()
+        if (generation_after, revision_after) == (generation_loaded, revision_loaded):
+            with _derived_cache_lock:
+                _cache_write(
+                    _dashboard_result_cache,
+                    (generation_after, revision_after, cache_key[2], effective_today),
+                    result,
+                    _MAX_DASHBOARD_RESULT_CACHE,
+                )
+    return result
 
 
 def _build_dashboard_result(
@@ -612,13 +826,12 @@ def _build_dashboard_result(
     retirement_forecast: list[dict[str, Any]] = []
     current_date = today or date.today()
     if dataset_id == "pbncleaner.fetch_pbnopen":
-        retirement_count = _count_nearing_retirement(data.source, current_date)
-        retirement_forecast = _build_retirement_forecast(
-            data.source,
+        retirement_count, retirement_forecast = _build_retirement_summary(
+            source,
             columns,
             current_date,
         )
-    tenure = _completed_tenure_years(source[columns["tmt_jabatan"]], current_date)
+    tenure = data.tenure
 
     return {
         "dataset_id": dataset_id,
@@ -629,23 +842,23 @@ def _build_dashboard_result(
         "rotation_count": int(_rotation_mask(tenure).sum()),
         "tenure_distribution": _tenure_distribution(tenure),
         "sex_distribution": _distribution(
-            source[columns["sex"]].map(_display_category).tolist(), total
+            _display_categories(source[columns["sex"]]), total
         ),
         "age_group_distribution": age_distribution,
         "region_distribution": _distribution(
-            source[columns["region"]].map(_display_category).tolist(), total
+            _display_categories(source[columns["region"]]), total
         ),
         "education_level_distribution": _distribution(
-            source[columns["education"]].map(_display_category).tolist(), total
+            _display_categories(source[columns["education"]]), total
         ),
         "education_group_distribution": _distribution(
-            source[columns["education_group"]].map(_display_category).tolist(), total
+            _display_categories(source[columns["education_group"]]), total
         ),
         "unit_distribution": _distribution(
-            source[columns["unit"]].map(_display_category).tolist(), total
+            _display_categories(source[columns["unit"]]), total
         ),
         "religion_distribution": _distribution(
-            source[columns["religion"]].map(_display_category).tolist(), total
+            _display_categories(source[columns["religion"]]), total
         ),
         "available_filters": {
             "age": data.age_range,
@@ -766,11 +979,19 @@ def _build_dashboard_people_result(
     sheet_name: str,
 ) -> dict[str, Any]:
     columns = _resolve_people_columns(source)
+    output_columns = list(columns.items())
+    positions = [
+        source.columns.get_loc(source_column)
+        for _, source_column in output_columns
+    ]
     people = []
-    for row_number, (_, row) in enumerate(source.iterrows(), start=1):
+    for row_number, row in enumerate(
+        source.itertuples(index=False, name=None),
+        start=1,
+    ):
         person = {"index": row_number}
-        for output_name, source_column in columns.items():
-            value = row[source_column]
+        for (output_name, _), position in zip(output_columns, positions):
+            value = row[position]
             person[output_name] = None if value is None or pd.isna(value) else str(value)
         people.append(person)
     return {"dataset_id": dataset_id, "sheet_name": sheet_name, "people": people}
@@ -957,9 +1178,27 @@ def get_pbnopen_abk_map(
     filters: PbnDashboardFilters,
     db: Any,
     today: date | None = None,
+    use_cache: bool = False,
 ) -> dict[str, Any]:
     effective_today = today or date.today()
+    generation_before = pbn_dashboard_repository.get_source_generation()
+    revision_before = unit_standard_service.get_standards_revision()
+    cache_key: tuple[Any, ...] | None = None
+    if use_cache:
+        cache_key = (
+            generation_before,
+            revision_before,
+            _filters_cache_key(filters),
+            effective_today,
+        )
+        with _derived_cache_lock:
+            cached = _cache_read(_abk_result_cache, cache_key)
+        if cached is not None:
+            return cached
+
     original_source = pbn_dashboard_repository.load_pbnopen_source()
+    generation_loaded = pbn_dashboard_repository.get_source_generation()
+    revision_loaded = unit_standard_service.get_standards_revision()
     data = _filter_dashboard_data(
         original_source,
         filters,
@@ -1008,10 +1247,25 @@ def get_pbnopen_abk_map(
     )
     eselon_label_col = data.columns["eselon"]
     one_year_end = _add_months(effective_today, 12)
+    unit_position = source.columns.get_loc(unit_col)
+    eselon_position = source.columns.get_loc(eselon_label_col)
+    eselon_id_position = (
+        source.columns.get_loc(eselon_id_col)
+        if eselon_id_col is not None
+        else None
+    )
+    nip_position = source.columns.get_loc(nip_col) if nip_col is not None else None
+    birth_position = (
+        source.columns.get_loc(birth_col)
+        if birth_col is not None
+        else None
+    )
 
     counts_by_unit: dict[str, dict[str, int]] = {}
-    for _, row in source.iterrows():
-        unit_name = unit_standard_service.normalize_unit_kerja_name(row[unit_col])
+    for row in source.itertuples(index=False, name=None):
+        unit_name = unit_standard_service.normalize_unit_kerja_name(
+            row[unit_position]
+        )
         if not unit_name:
             continue
         key = unit_name.casefold()
@@ -1027,26 +1281,24 @@ def get_pbnopen_abk_map(
         bucket["total"] += 1
 
         eselon_id = 0
-        if eselon_id_col is not None:
+        if eselon_id_position is not None:
             try:
-                eselon_id = int(row[eselon_id_col])
+                eselon_id = int(row[eselon_id_position])
             except (TypeError, ValueError):
                 eselon_id = 0
         else:
-            if eselon_label_col is not None:
-                label = _display_category(row[eselon_label_col]).casefold()
-                if label in eselon_id_by_label:
-                    eselon_id = eselon_id_by_label[label]
-                elif label == "ii.b" and "ii.a" in eselon_id_by_label:
-                    eselon_id = eselon_id_by_label["ii.a"]
-            if eselon_id == 0 and nip_col is not None:
+            label = _display_category(row[eselon_position]).casefold()
+            if label in eselon_id_by_label:
+                eselon_id = eselon_id_by_label[label]
+            elif label == "ii.b" and "ii.a" in eselon_id_by_label:
+                eselon_id = eselon_id_by_label["ii.a"]
+            if eselon_id == 0 and nip_position is not None:
                 if eselon_id_by_nip is None:
                     eselon_id_by_nip = _load_dt_employee_eselon_by_nip()
-                nip_val = str(row[nip_col] or "").strip().lstrip("'")
+                nip_val = str(row[nip_position] or "").strip().lstrip("'")
                 if nip_val in eselon_id_by_nip:
                     eselon_id = eselon_id_by_nip[nip_val]
-            if eselon_id == 0 and eselon_label_col is not None:
-                label = _display_category(row[eselon_label_col]).casefold()
+            if eselon_id == 0:
                 if label in {"ii.a", "fungs. ahli madya"}:
                     eselon_id = 2 if label == "ii.a" else 11
 
@@ -1054,8 +1306,8 @@ def get_pbnopen_abk_map(
         if is_staff:
             bucket["staff"] += 1
 
-        if birth_col is not None:
-            birth_date = _parse_birth_date(row[birth_col])
+        if birth_position is not None:
+            birth_date = _parse_birth_date(row[birth_position])
             if birth_date is not None:
                 ret_age = 60 if eselon_id in RETIREMENT_60_ESELON_IDS else 58
                 ret_date = _add_months(birth_date, ret_age * 12)
@@ -1129,7 +1381,7 @@ def get_pbnopen_abk_map(
             }
         )
 
-    return {
+    result = {
         "dataset_id": "pbncleaner.fetch_pbnopen",
         "sheet_name": data.sheet_name,
         "summary": {
@@ -1146,3 +1398,15 @@ def get_pbnopen_abk_map(
         },
         "units": unit_items,
     }
+    if cache_key is not None:
+        generation_after = pbn_dashboard_repository.get_source_generation()
+        revision_after = unit_standard_service.get_standards_revision()
+        if (generation_after, revision_after) == (generation_loaded, revision_loaded):
+            with _derived_cache_lock:
+                _cache_write(
+                    _abk_result_cache,
+                    (generation_after, revision_after, cache_key[2], effective_today),
+                    result,
+                    _MAX_ABK_RESULT_CACHE,
+                )
+    return result

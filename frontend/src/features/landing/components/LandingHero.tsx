@@ -85,7 +85,7 @@ export function LandingHero({
           </div>
 
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div role="group" aria-label="Filter kategori menu" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Filter kategori menu" className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0">
               {(['ALL', ...GROUPS] as const).map((tab) => {
                 const active = selectedGroup === tab;
                 return (
@@ -94,7 +94,7 @@ export function LandingHero({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onSelectGroup(tab)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+                    className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
                       active
                         ? 'bg-brand-500/15 text-sky-200 ring-1 ring-inset ring-brand-500/40'
                         : 'text-slate-400 hover:bg-surface-800 hover:text-slate-200'
@@ -191,7 +191,7 @@ export function LandingHero({
           </kbd>
         </label>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter kategori menu">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0" role="tablist" aria-label="Filter kategori menu">
           {(['ALL', ...GROUPS] as const).map((tab) => {
             const active = selectedGroup === tab;
             const count = tab === 'ALL' ? FEATURES.length : FEATURES.filter((f) => f.group === tab).length;
@@ -202,7 +202,7 @@ export function LandingHero({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectGroup(tab)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
                   active
                     ? 'bg-sky-500 text-white shadow-sm'
                     : 'border border-slate-700/80 bg-slate-950/55 text-slate-300 hover:bg-slate-800/80'
@@ -220,7 +220,7 @@ export function LandingHero({
             type="button"
             aria-pressed={onlyReady}
             onClick={onToggleOnlyReady}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
               onlyReady
                 ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
                 : 'border-slate-700/80 bg-slate-950/55 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'

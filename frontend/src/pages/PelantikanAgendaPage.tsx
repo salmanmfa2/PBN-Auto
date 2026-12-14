@@ -11,6 +11,8 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenuAccess } from '../contexts/MenuAccessContext';
+import { useViewport } from '../hooks/useViewport';
+import { MobilePelantikanCards } from '../features/pelantikan/components/MobilePelantikanCards';
 import * as apiClient from '../services/api';
 import type {
   PelantikanAgendaDetail,
@@ -220,6 +222,7 @@ export default function PelantikanAgendaPage({
 }) {
   const { agendaId } = useParams<{ agendaId: string }>();
   const navigate = useNavigate();
+  const { isMobile } = useViewport();
   const agendaBasePath = '/undangan-pelantikan';
   const { user, logout } = useAuth();
   const { canEdit } = useMenuAccess();
@@ -919,7 +922,7 @@ export default function PelantikanAgendaPage({
 
   if (!user) {
     return (
-      <main className="pelantikan-page min-h-screen bg-surface-950 px-4 pb-12 pt-28 text-slate-100">
+      <main className="pelantikan-page min-h-screen bg-surface-950 px-4 pb-12 pt-4 text-slate-100 md:pt-28">
         <section className="pel-panel mx-auto max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-6">
           <h1 className="text-xl font-semibold">Masuk diperlukan</h1>
           <p className="mt-2 text-sm text-slate-400">
@@ -939,7 +942,7 @@ export default function PelantikanAgendaPage({
 
   if (!isLoading && agendaId && !agenda) {
     return (
-      <main className="pelantikan-page min-h-screen bg-surface-950 px-4 pb-12 pt-28 text-slate-100">
+      <main className="pelantikan-page min-h-screen bg-surface-950 px-4 pb-12 pt-4 text-slate-100 md:pt-28">
         <section className="pel-panel mx-auto max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-6">
           <h1 className="text-xl font-semibold">Agenda tidak tersedia</h1>
           <p className="mt-2 text-sm text-slate-400">
@@ -963,7 +966,7 @@ export default function PelantikanAgendaPage({
   }
 
   return (
-    <main className="pelantikan-page relative isolate min-h-screen bg-surface-950 px-4 pb-14 pt-24 text-slate-100 sm:px-6 lg:pt-28">
+    <main className="pelantikan-page relative isolate min-h-screen bg-surface-950 px-3 pb-14 pt-4 text-slate-100 sm:px-6 md:pt-24 lg:pt-28">
       <div
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_80%_40%_at_50%_-5%,rgba(14,165,233,0.10),transparent)]"
         aria-hidden="true"
@@ -977,7 +980,7 @@ export default function PelantikanAgendaPage({
               onClick={navigateBack}
               aria-label={agendaId ? 'Kembali ke riwayat agenda' : 'Kembali ke menu utama'}
               title={agendaId ? 'Kembali ke riwayat agenda' : 'Kembali ke menu utama'}
-              className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              className={`mt-1 ${agendaId ? 'inline-flex' : 'hidden md:inline-flex'} items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400`}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
                 <path d="M19 12H5m0 0 6 6m-6-6 6-6" />
@@ -1559,7 +1562,9 @@ export default function PelantikanAgendaPage({
                   </div>
                 </div>
 
-                <div ref={setRosterTableElement} className="max-h-[70vh] overflow-auto">
+                {(() => {
+                  const tableEl = (
+                    <div ref={setRosterTableElement} className="max-h-[70vh] overflow-auto">
                   <table
                     className="table-fixed border-collapse text-left text-sm"
                     style={{ width: `${visibleRosterTableWidth}px` }}
@@ -1729,6 +1734,24 @@ export default function PelantikanAgendaPage({
                     </tbody>
                   </table>
                 </div>
+                  );
+                  return isMobile ? (
+                    <MobilePelantikanCards
+                      people={visiblePeople}
+                      choices={choices}
+                      canEditAgenda={canEditAgenda}
+                      isPendamping={isPendamping}
+                      isSelectablePerson={isSelectablePerson}
+                      getLookupLabel={lookupLabel}
+                      getLookupClass={lookupClass}
+                      onToggleSelect={(personId, selected) => changeChoice(personId, selected)}
+                      onToggleModality={(personId, modality) => changeChoice(personId, true, modality)}
+                      tableContent={tableEl}
+                    />
+                  ) : (
+                    tableEl
+                  );
+                })()}
 
                 <div className="border-t border-slate-800 px-5 py-3 text-xs leading-5 text-slate-400">
                   Pegawai yang tidak ditemukan, NIP duplikat, atau tidak memiliki Unit Eselon II tidak dapat dipilih.
@@ -1948,7 +1971,7 @@ export default function PelantikanAgendaPage({
               role="dialog"
               aria-modal="true"
               aria-labelledby="document-preview-title"
-              className="pel-modal my-auto flex max-h-[90vh] w-full max-w-3xl flex-col rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl sm:p-6"
+              className="pel-modal my-auto flex max-h-[92dvh] w-full max-w-3xl flex-col rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl sm:p-6"
             >
               <header className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
                 <div>

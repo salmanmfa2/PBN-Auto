@@ -503,6 +503,12 @@ def init_history_db() -> None:
     from app.models.cleaning_history import CleaningHistory  # noqa: F401
     from app.models.dataset_file import DatasetFile  # noqa: F401
     from app.models.dataset_run import DatasetRun  # noqa: F401
+    from app.models.flight_estimate import (  # noqa: F401
+        FlightApiMonthlyUsage,
+        FlightEstimateHistory,
+        FlightPriceCache,
+        RefAirport,
+    )
     from app.models.menu_access import MenuAccessPolicy  # noqa: F401
     from app.models.mpk_document import MpkDocument  # noqa: F401
     from app.models.mutation_analysis import (  # noqa: F401

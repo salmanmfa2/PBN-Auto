@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as apiClient from '../services/api';
 import {
   buildFilterCacheKey,
@@ -25,7 +25,14 @@ export function useInsightHub({
 }: UseInsightHubOptions) {
   const [dashboard, setDashboard] = useState<PbnDashboardResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dashboardRef = useRef<PbnDashboardResponse | null>(null);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    dashboardRef.current = dashboard;
+  }, [dashboard]);
 
   const [ageRange, setAgeRange] = useState<NumericRange | null>(null);
   const [tenureRange, setTenureRange] = useState<NumericRange | null>(null);
@@ -41,6 +48,7 @@ export function useInsightHub({
   // Reset dashboard and filters when switching dataset/source
   useEffect(() => {
     setDashboard(null);
+    dashboardRef.current = null;
     setAgeRange(null);
     setTenureRange(null);
     setSelectedEselon([]);
@@ -52,6 +60,7 @@ export function useInsightHub({
     setSelectedUnitRegion([]);
     setEmployeeNameSearch('');
     setError(null);
+    setIsRefreshing(false);
   }, [datasetId, sheetName]);
 
   const activeFilters = useMemo<PbnDashboardFilters>(() => {
@@ -91,42 +100,60 @@ export function useInsightHub({
   useEffect(() => {
     if (!datasetId) {
       setDashboard(null);
+      dashboardRef.current = null;
       setIsLoading(false);
+      setIsRefreshing(false);
       return;
     }
 
     let active = true;
+    const requestId = ++requestIdRef.current;
+    if (dashboardRef.current !== null) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
+    }
+    setError(null);
+
     const timer = window.setTimeout(() => {
-      const cacheKey = isDatabaseSource ? buildFilterCacheKey('dashboard', activeFilters) : null;
-      let hasCached = false;
-      if (cacheKey) {
-        void readInsightCache<PbnDashboardResponse>(cacheKey).then((cached) => {
-          if (active && cached) {
-            hasCached = true;
+      void (async () => {
+        const cacheKey = isDatabaseSource
+          ? buildFilterCacheKey('dashboard', activeFilters)
+          : null;
+        if (cacheKey) {
+          const cached = await readInsightCache<PbnDashboardResponse>(cacheKey);
+          if (!active || requestId !== requestIdRef.current) return;
+          if (cached) {
+            dashboardRef.current = cached;
             setDashboard(cached);
             setIsLoading(false);
+            setIsRefreshing(true);
           }
-        });
-      }
+        }
+        if (!active || requestId !== requestIdRef.current) return;
 
-      if (!hasCached) setIsLoading(true);
-      setError(null);
-      const request = isDatabaseSource
-        ? apiClient.getPbnOpenDatabaseDashboard(activeFilters)
-        : apiClient.getPbnDashboard(datasetId, sheetName, activeFilters);
-
-      void request
-        .then((result) => {
-          if (!active) return;
+        try {
+          const result = isDatabaseSource
+            ? await apiClient.getPbnOpenDatabaseDashboard(activeFilters)
+            : await apiClient.getPbnDashboard(datasetId, sheetName, activeFilters);
+          if (!active || requestId !== requestIdRef.current) return;
+          dashboardRef.current = result;
           setDashboard(result);
           if (cacheKey) void writeInsightCache(cacheKey, result);
-        })
-        .catch((requestError: Error) => {
-          if (active && !hasCached) setError(requestError.message);
-        })
-        .finally(() => {
-          if (active) setIsLoading(false);
-        });
+        } catch (requestError) {
+          if (!active || requestId !== requestIdRef.current) return;
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : String(requestError),
+          );
+        } finally {
+          if (active && requestId === requestIdRef.current) {
+            setIsLoading(false);
+            setIsRefreshing(false);
+          }
+        }
+      })();
     }, 180);
 
     return () => {
@@ -190,6 +217,7 @@ export function useInsightHub({
   return {
     dashboard,
     isLoading,
+    isRefreshing,
     error,
     activeFilters,
     ageBounds,

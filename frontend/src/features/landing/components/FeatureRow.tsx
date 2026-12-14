@@ -91,7 +91,7 @@ export function FeatureRow({
         aria-label={isFavorite ? `Lepas sematan ${feature.title}` : `Sematkan ${feature.title}`}
         aria-pressed={isFavorite}
         title={isFavorite ? 'Lepas sematan' : 'Sematkan menu'}
-        className={`absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+        className={`absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:h-8 sm:w-8 ${
           isFavorite
             ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
             : 'border-transparent text-slate-400 hover:border-surface-700 hover:bg-surface-800 hover:text-slate-200'

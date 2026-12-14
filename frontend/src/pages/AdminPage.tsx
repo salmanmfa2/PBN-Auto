@@ -26,7 +26,9 @@ import type {
 } from '../types';
 import { Spinner } from '../components/Spinner';
 import { useMenuAccess } from '../contexts/MenuAccessContext';
+import { useViewport } from '../hooks/useViewport';
 import { TemplateStudioTab } from '../features/templates/TemplateStudioTab';
+import { MobileAccountCardList, MobileFeedbackCardList } from '../features/admin/components/MobileAdminCards';
 
 type UserForm = {
   user: string;
@@ -158,6 +160,7 @@ function formatSourceSyncDate(value: string): string {
 
 export default function AdminPage() {
   const { user: currentUser } = useAuth();
+  const { isMobile } = useViewport();
   const { policies: menuPolicies, reload: reloadMenuPolicies } = useMenuAccess();
 
   const isGodUser = currentUser?.auth_level === 4;
@@ -740,7 +743,7 @@ export default function AdminPage() {
   );
 
   return (
-    <main className="admin-page relative isolate min-h-screen bg-surface-950 px-4 pb-16 pt-24 text-slate-100 md:px-8">
+    <main className="admin-page relative isolate min-h-screen bg-surface-950 px-3 pb-16 pt-4 text-slate-100 sm:px-4 md:px-8 md:pt-24">
       <div
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_75%_40%_at_50%_-5%,rgba(14,165,233,0.12),transparent)]"
         aria-hidden="true"
@@ -748,7 +751,7 @@ export default function AdminPage() {
 
       <div className="mx-auto max-w-7xl space-y-6">
         {/* Control Deck Header */}
-        <header className="admin-header rounded-2xl border border-slate-700/80 bg-slate-900/80 p-6 shadow-lg backdrop-blur-sm">
+        <header className="admin-header rounded-2xl border border-slate-700/80 bg-slate-900/80 p-4 shadow-lg backdrop-blur-sm sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-medium text-sky-300">
@@ -762,7 +765,7 @@ export default function AdminPage() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="hidden flex-wrap items-center gap-2.5 md:flex">
               <Link to="/" className="btn-secondary rounded-xl">
                 ← Kembali ke Menu
               </Link>
@@ -840,17 +843,17 @@ export default function AdminPage() {
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           {/* LEFT SIDEBAR */}
           <aside className="admin-card card p-3.5 lg:sticky lg:top-24 lg:col-span-3">
-            <nav aria-label="Navigasi Admin Console" className="space-y-4">
+            <nav aria-label="Navigasi Admin Console" className="space-y-3 lg:space-y-4">
               <div>
-                <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <p className="hidden px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
                   Operasional
                 </p>
-                <div className="mt-2 flex flex-col gap-1">
+                <div className="no-scrollbar mt-1 flex flex-row gap-1.5 overflow-x-auto pb-1 lg:mt-2 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
                   <button
                     type="button"
                     aria-current={activeTab === 'accounts' ? 'page' : undefined}
                     onClick={() => selectTab('accounts')}
-                    className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                    className={`flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition sm:text-sm lg:w-full ${
                       activeTab === 'accounts'
                         ? 'bg-sky-500 text-white shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800/70 hover:text-slate-100'
@@ -879,7 +882,7 @@ export default function AdminPage() {
                     type="button"
                     aria-current={activeTab === 'feedback' ? 'page' : undefined}
                     onClick={() => selectTab('feedback')}
-                    className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                    className={`flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition sm:text-sm lg:w-full ${
                       activeTab === 'feedback'
                         ? 'bg-sky-500 text-white shadow-sm'
                         : 'text-slate-300 hover:bg-slate-800/70 hover:text-slate-100'
@@ -905,17 +908,17 @@ export default function AdminPage() {
               </div>
 
               {(canViewAdminTools || isGodUser) && (
-                <div className="border-t border-slate-800 pt-4">
-                  <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="border-t border-slate-800 pt-3 lg:pt-4">
+                  <p className="hidden px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
                     Sistem & Akses
                   </p>
-                  <div className="mt-2 flex flex-col gap-1">
+                  <div className="no-scrollbar mt-1 flex flex-row gap-1.5 overflow-x-auto pb-1 lg:mt-2 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
                     {canViewAdminTools && (
                       <button
                         type="button"
                         aria-current={activeTab === 'database' ? 'page' : undefined}
                         onClick={() => selectTab('database')}
-                        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                        className={`flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition sm:text-sm lg:w-full ${
                           activeTab === 'database'
                             ? 'bg-sky-500 text-white shadow-sm'
                             : 'text-slate-300 hover:bg-slate-800/70 hover:text-slate-100'
@@ -936,7 +939,7 @@ export default function AdminPage() {
                         type="button"
                         aria-current={activeTab === 'template-studio' ? 'page' : undefined}
                         onClick={() => selectTab('template-studio')}
-                        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                        className={`flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition sm:text-sm lg:w-full ${
                           activeTab === 'template-studio'
                             ? 'bg-sky-500 text-white shadow-sm'
                             : 'text-slate-300 hover:bg-slate-800/70 hover:text-slate-100'
@@ -956,7 +959,7 @@ export default function AdminPage() {
                         type="button"
                         aria-current={activeTab === 'auth-menu' ? 'page' : undefined}
                         onClick={() => selectTab('auth-menu')}
-                        className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                        className={`flex shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition sm:text-sm lg:w-full ${
                           activeTab === 'auth-menu'
                             ? 'bg-amber-500 text-slate-950 shadow-sm'
                             : 'text-amber-200/90 hover:bg-amber-500/10 hover:text-amber-200'
@@ -1194,7 +1197,9 @@ export default function AdminPage() {
                         <div className="flex justify-center p-10">
                           <Spinner label="Memuat akun…" />
                         </div>
-                      ) : (
+                      ) : (() => {
+                        const tableEl = (
+                        <div className="overflow-x-auto">
                         <table className="w-full min-w-[540px] text-left text-sm">
                           <thead className="admin-table-head bg-slate-900/70 text-xs uppercase tracking-wider text-slate-400">
                             <tr>
@@ -1284,7 +1289,24 @@ export default function AdminPage() {
                             )}
                           </tbody>
                         </table>
-                      )}
+                        </div>
+                        );
+                        return isMobile ? (
+                          <MobileAccountCardList
+                            users={filteredUsers}
+                            currentUsername={currentUser?.user}
+                            currentAuthLevel={currentUser?.auth_level}
+                            editingUsername={editingUser}
+                            getInitials={getInitials}
+                            renderRoleBadge={(level) => <RoleBadge level={level} />}
+                            onEdit={startEditing}
+                            onDelete={(account) => void removeUser(account)}
+                            tableContent={tableEl}
+                          />
+                        ) : (
+                          tableEl
+                        );
+                      })()}
                     </div>
                   </section>
                 </div>
@@ -1368,7 +1390,8 @@ export default function AdminPage() {
                   <div className="flex justify-center p-10">
                     <Spinner label="Memuat feedback…" />
                   </div>
-                ) : (
+                ) : (() => {
+                  const tableEl = (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[720px] text-left text-sm">
                       <thead className="admin-table-head bg-slate-900/70 text-xs uppercase tracking-wider text-slate-400">
@@ -1421,7 +1444,21 @@ export default function AdminPage() {
                       </tbody>
                     </table>
                   </div>
-                )}
+                  );
+                  return isMobile ? (
+                    <MobileFeedbackCardList
+                      items={filteredFeedback}
+                      totalCount={feedbackItems.length}
+                      isBusy={isClearingFeedback}
+                      deletingFeedbackId={deletingFeedbackId}
+                      formatDate={formatFeedbackDate}
+                      onDelete={(item) => void removeFeedback(item)}
+                      tableContent={tableEl}
+                    />
+                  ) : (
+                    tableEl
+                  );
+                })()}
               </section>
             )}
 

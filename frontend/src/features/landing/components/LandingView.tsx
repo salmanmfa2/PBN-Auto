@@ -1,4 +1,5 @@
 import bgImage from '../../../assets/bg.jpg';
+import { useViewport } from '../../../hooks/useViewport';
 import type { LandingUiMode } from '../../../utils/landingUi';
 import { APP_VERSION_LABEL, FEATURES, GROUPS } from '../landingData';
 import { useLandingState } from '../useLandingState';
@@ -9,14 +10,15 @@ import { LandingModals } from './LandingModals';
 import { QuickAccessChip } from './LandingPrimitives';
 
 export function LandingView({ mode = 'legacy' }: { mode?: LandingUiMode }) {
+  const { isCoarsePointer } = useViewport();
   const state = useLandingState();
   const isAlternative = mode === 'alternative';
   let animationIndex = 0;
 
   return (
     <main
-      onMouseMove={isAlternative ? undefined : state.handlePointerMove}
-      className={`landing-page relative isolate min-h-screen overflow-hidden px-4 pb-16 pt-24 text-slate-100 sm:px-6 sm:pt-28 ${
+      onMouseMove={isAlternative || isCoarsePointer ? undefined : state.handlePointerMove}
+      className={`landing-page relative isolate min-h-dvh overflow-x-hidden px-4 pb-12 pt-5 text-slate-100 sm:px-6 md:pt-24 lg:pt-28 ${
         isAlternative ? 'bg-surface-900' : 'bg-surface-950'
       }`}
     >

@@ -18,6 +18,19 @@ LOCATION_SHEET_NAME = "Ref Lokasi Unit2"
 KANWIL_LONG_PREFIX = "Kantor Wilayah Direktorat Jenderal Perbendaharaan Provinsi "
 KANWIL_SHORT_PREFIX = "Kanwil DJPb Prov. "
 STAFF_ESELON_IDS = frozenset({5, 7, 8, 9, 10})
+
+_STANDARDS_REVISION = 0
+
+
+def get_standards_revision() -> int:
+    """Monotonic token used by derived caches that read the standards table."""
+
+    return _STANDARDS_REVISION
+
+
+def _mark_standards_changed() -> None:
+    global _STANDARDS_REVISION
+    _STANDARDS_REVISION += 1
 UNIT_ZONA_VALUES: tuple[str, ...] = ("Perintis", "Berkembang", "Mapan", "Strategis")
 _UNIT_ZONA_BY_CASEFOLD: dict[str, str] = {v.casefold(): v for v in UNIT_ZONA_VALUES}
 
@@ -191,6 +204,7 @@ def seed_unit_locations(
 
     if touched > 0:
         db.commit()
+        _mark_standards_changed()
     return touched
 
 
@@ -240,6 +254,7 @@ def bulk_update_unit_standards(
         row.updated_by = username
         row.updated_at = now
     db.commit()
+    _mark_standards_changed()
     return list_unit_standards(db)
 
 
@@ -280,6 +295,7 @@ def set_unit_active(
 
     db.commit()
     db.refresh(row)
+    _mark_standards_changed()
     return _serialize_unit(row)
 
 
@@ -383,6 +399,7 @@ def import_unit_standards_file(
             updated_count += 1
 
     db.commit()
+    _mark_standards_changed()
     result = list_unit_standards(db)
     return {
         "updated_count": updated_count,

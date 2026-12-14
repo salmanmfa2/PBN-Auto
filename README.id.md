@@ -6,9 +6,9 @@ Nama aplikasi web pada tab browser adalah **MPK Workspace**; PBN Cleaner tetap m
 
 ## Catatan Rilis
 
-Pembaruan web saat ini adalah **1.6.0**: [Catatan pembaruan Web 1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), dengan perubahan lanjutan terdokumentasi pada [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), dan [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md). Status rilis desktop didokumentasikan terpisah; pembaruan ini tidak menyatakan adanya build desktop yang terkait.
+Pembaruan web saat ini adalah **2.0**: [Catatan pembaruan Web 2.0](./Update%20Notes/Update%20Notes%202.0%20Web.md), dengan rilis sebelumnya terdokumentasi pada [1.7.3](./Update%20Notes/Update%20Notes%201.7.3%20Web.md), [1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md), [1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md) (final), [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), dan [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md). Status rilis desktop didokumentasikan terpisah; pembaruan ini tidak menyatakan adanya build desktop yang terkait.
 
-Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub**, tanpa sistem login. Modul web mencakup akun, monitoring Plt./Plh., pelantikan, Analisis Kinerja, Penyusunan Kandidat, dokumen MPK, dan Summary PDF by Groq. Simulasi Mutasi tetap menjadi placeholder web.
+Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub**, tanpa sistem login. Modul web mencakup akun, monitoring Plt./Plh., pelantikan, Analisis Kinerja, Penyusunan Kandidat, dokumen MPK, Summary PDF by Groq, serta Template Studio. Fitur **Simulasi Mutasi SDM** kini terintegrasi penuh di dalam **Insight Hub → Standardisasi Unit**, dan menu terpisah placeholder **Simulasi Mutasi** telah dihapus.
 
 ## Fitur
 
@@ -19,7 +19,7 @@ Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub
 | **Pengelolaan Kolom** | ✅ Aktif | Menyembunyikan atau menghapus kolom serta mengganti nama kolom secara langsung dengan pratinjau tabel |
 | **Ekspor** | ✅ Aktif | Mengunduh data dalam format `.csv` atau `.xlsx` |
 | **Insight Hub** | ✅ Aktif | Dashboard PBN Open + Edu + HB dengan jumlah pegawai dan distribusi data |
-| **Insight Hub (web)** | ✅ Live | Database PBN Open dengan tab Overview, Proyeksi Pensiun, dan Standardisasi Unit; Super Admin/God User dapat mengelola standar unit |
+| **Insight Hub (web)** | ✅ Live | Database PBN Open dengan tab Overview, Proyeksi Pensiun, **Standardisasi Unit** (peta ABK & **Zona Unit** 38 provinsi + **Simulasi Mutasi SDM** terintegrasi), **Estimasi Biaya Mutasi** (estimator unit-ke-unit berbasis koordinat & bandara terdekat dengan peta rute interaktif, cache-first SerpApi + peringatan `>7 hari`, viewer cache & riwayat sesi, serta formula darat/SBM kustom), dan **Download Data** (Level 2+) |
 | **Analisis Kinerja DJPb (web)** | ✅ Aktif | Riwayat beberapa triwulan, perbandingan Unit Eselon II dengan triwulan sebelumnya, filter dan ekspor per periode; Super Admin dan God User dapat mengunggah atau menyesuaikan data |
 | **Manajemen Plt./Plh.** | ✅ Aktif | Memantau penugasan, menghitung masa kerja/status, menampilkan notifikasi, memilih pejabat pengganti dari PBN Open, dan mengekspor data |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Aktif | Alur utama semua sheet, Lite View dan lebar kolom tersimpan, toggle Daring/Luring, pilihan unduhan dokumen per Unit/moda, serta lampiran ND Pengantar |
@@ -31,7 +31,7 @@ Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub
 | **Akun dan peran web** | ✅ Aktif | Guest, User, Admin, Super Admin, serta God User Level 4 berbasis peran; sesi pengguna berlaku dua jam |
 | **Workspace Admin** | ✅ Aktif | Pengelolaan akun oleh Super Admin; pemeliharaan tabel database hanya oleh God User |
 | **Feedback pengguna (web)** | ✅ Aktif | Mengirim masukan untuk menu tertentu atau keseluruhan aplikasi; Admin dan Super Admin dapat melihat, menghapus satu masukan, atau menghapus semuanya |
-| **Simulasi Mutasi** | 🛠️ Pengembangan | Placeholder web yang belum menerapkan alur kerja bernama modul |
+| **Template Studio** | ✅ Aktif | Pengelolaan slot template DOCX/PPTX, inspeksi OOXML, unggah/aktivasi/rollback versi, pratinjau/unduh, dan reset ke bawaan |
 | **Tampilan** | ✅ Aktif | Tema Default, Dark, dan Light; pilihan pengguna yang login tersimpan pada akunnya |
 | **Toolbar Aplikasi** | ✅ Aktif | Jam WIB, posisi dapat digeser dan menempel ke tepi layar terdekat, utilitas dapat disembunyikan, diagnostik API, dan Snake |
 | **Chat AI** | ✅ Aktif | Chat web untuk pengguna login dengan Markdown, tombol hapus percakapan, dan panduan kemampuan aplikasi ringkas; memakai Groq dari backend tanpa membaca ulang dokumentasi setiap permintaan |
@@ -58,6 +58,7 @@ Project PBNCleaner/
 │   │   │   ├── chat.py            # Endpoint Groq chat terautentikasi
 │   │   │   ├── plt_plh.py         # Monitoring Plt./Plh. dan pencarian pejabat
 │   │   │   ├── pelantikan_agenda.py # Agenda Pelantikan dan pembuatan dokumen
+│   │   │   ├── flight_estimate.py # Estimasi Biaya Mutasi & cache tarif penerbangan
 │   │   │   └── mpk_documents.py   # Pustaka dokumen dan version control MPK
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
@@ -95,10 +96,14 @@ Project PBNCleaner/
 │       ├── features/
 │       │   ├── upload/
 │       │   │   └── UploadZone.tsx
-│       │   └── cleaning/
-│       │       ├── DataTable.tsx
-│       │       ├── ColumnManager.tsx
-│       │       └── DuplicateRemover.tsx
+│       │   ├── cleaning/
+│       │   │   ├── DataTable.tsx
+│       │   │   ├── ColumnManager.tsx
+│       │   │   └── DuplicateRemover.tsx
+│       │   ├── templates/
+│       │   │   └── TemplateStudioTab.tsx
+│       │   └── flight_estimate/
+│       │       └── FlightEstimateTab.tsx
 │       ├── hooks/
 │       │   └── useDataset.ts      # All app state & API calls
 │       ├── services/
@@ -191,7 +196,7 @@ Aplikasi menggunakan **React Router v7** untuk navigasi berbasis URL:
 |---|---|---|
 | `/` | LandingPage | Pemilih fitur dengan kartu untuk setiap modul |
 | `/pbn-analytics` | AnalyticsPage | Pembersihan dataset PBN (aktif) |
-| `/insights` | InsightHubPage | Dashboard analitik PBN Open + Edu + HB |
+| `/insights` | InsightHubPage | Dashboard analitik PBN Open dengan tab Overview, Proyeksi Pensiun, Standardisasi Unit, Estimasi Biaya Mutasi, dan Download Data |
 | `/insights-beta` | InsightHubPage | Analitik PBN Open dari database |
 | `/analisis-kinerja` | PerformanceAnalysisPage | Dashboard, perbandingan, data pegawai, koreksi, dan ekspor kinerja |
 | `/analisis-mutasi` | MutationAnalysisPage | Analisis Mutasi/Promosi dan Talent Finder |
@@ -323,7 +328,7 @@ Operasi pembersihan kini dicatat di tabel MySQL `cleaning_history`.
 2. Atur salah satu pilihan berikut:
   - `CLEANING_DB_URL=******host:3306/pbncleaner`
   - atau variabel `MYSQL_*` secara terpisah.
-3. Atur `MPK_DOCUMENT_ENCRYPTION_KEY` pada secret panjang, stabil, dan dicadangkan terpisah untuk deployment produksi.
+3. Atur `MPK_DOCUMENT_ENCRYPTION_KEY` pada secret panjang, stabil, dan dicadangkan terpisah untuk deployment produksi. Secara opsional isi `SERPAPI_API_KEY` untuk tarif penerbangan Google Flights langsung pada **Insight Hub → Estimasi Biaya Mutasi** (kuota gratis 250/bulan; fallback jarak tetap berjalan otomatis tanpa kunci).
 4. Jalankan skrip inisialisasi SQL:
 
 ```bash

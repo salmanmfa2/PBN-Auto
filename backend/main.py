@@ -20,6 +20,7 @@ from app.api import (
     cleaning,
     dataset,
     feedback,
+    flight_estimate,
     fragment_petikan,
     insights,
     insights_beta,
@@ -125,6 +126,7 @@ app.include_router(cleaning.router)
 app.include_router(dataset.router)
 app.include_router(insights.router)
 app.include_router(insights_beta.router)
+app.include_router(flight_estimate.router)
 app.include_router(abk_mutation_simulations.router)
 app.include_router(pelantikan_agenda.router)
 app.include_router(performance_kinerja.router)

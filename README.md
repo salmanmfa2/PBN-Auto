@@ -12,7 +12,7 @@ Current web update: **2.0** — [Web update notes](./Update%20Notes/Update%20Not
 | **Duplicate Removal** | ✅ Live | Select columns as unique key; deduplication with stats |
 | **Column Management** | ✅ Live | Hide/remove columns; inline rename with preview table |
 | **Export** | ✅ Live | Download as `.csv` or `.xlsx` |
-| **Insight Hub** | ✅ Live | PBN Open + Edu + HB employee analytics, database retirement/rotation outlook, 38-province ABK standardization & **Zona Unit** map (`Perintis`/`Berkembang`/`Mapan`/`Strategis`) with global/map Zona filters, region cross-filtering, dark/light PNG export, unit active/inactive toggles, integrated database-backed **Simulasi Mutasi** (replacing the old standalone placeholder menu), and role-gated custom dataset download (Level 2+) |
+| **Insight Hub** | ✅ Live | PBN Open + Edu + HB employee analytics, database retirement/rotation outlook, 38-province ABK standardization & **Zona Unit** map (`Perintis`/`Berkembang`/`Mapan`/`Strategis`) with global/map Zona filters, region cross-filtering, dark/light PNG export, unit active/inactive toggles, integrated database-backed **Simulasi Mutasi**, **Estimasi Biaya Mutasi** (unit-to-unit flight/train/car cost estimator with interactive route map, cache-first SerpApi pricing, `>7d` stale warnings, saved cache viewer, session history/restore, and custom land/SBM caps), and role-gated custom dataset download (Level 2+) |
 | **Analisis Kinerja DJPb (web)** | ✅ Live | Quarter-specific performance dashboards, comparisons, records, and exports |
 | **Manajemen Plt./Plh.** | ✅ Live | Position-monitoring records, notifications, employee lookup, and Excel export |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Live | Multi-sheet agenda workflow, employee matching, previews, selective document downloads, and appendix generation |
@@ -44,6 +44,7 @@ Project PBNCleaner/
 │   │   │   ├── dataset.py         # GET /dataset/:id, GET /export/*
 │   │   │   ├── mpk_documents.py   # MPK document and version library
 │   │   │   ├── templates.py       # No-Code Template Studio admin API
+│   │   │   ├── flight_estimate.py # Insight Hub Estimasi Biaya Mutasi API
 │   │   │   └── abk_mutation_simulations.py # Insight Hub Simulasi Mutasi API
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
@@ -81,6 +82,7 @@ Project PBNCleaner/
 │   │   │   ├── plt_plh_service.py           # PLT/PLH monitoring and documents
 │   │   │   ├── powerpoint_service.py        # Sitasi presentation generation
 │   │   │   ├── template_studio/             # Registry, OOXML inspector, storage, lifecycle, and preview
+│   │   │   ├── flight_estimate/             # Airport resolver, SerpApi cache-first pricing, and history
 │   │   │   └── stored_dataset_service.py    # Persistent original and cleaned dataset files
 │   │   ├── schemas/
 │   │   │   └── dataset.py         # Pydantic models
@@ -106,8 +108,13 @@ Project PBNCleaner/
 │       │       ├── DataTable.tsx
 │       │       ├── ColumnManager.tsx
 │       │       └── DuplicateRemover.tsx
-│       │   └── templates/
-│       │       ├── TemplateStudioTab.tsx
+│       │   ├── templates/
+│       │   │   ├── TemplateStudioTab.tsx
+│       │   │   ├── components/
+│       │   │   ├── hooks/
+│       │   │   └── __tests__/
+│       │   └── flight_estimate/
+│       │       ├── FlightEstimateTab.tsx
 │       │       ├── components/
 │       │       ├── hooks/
 │       │       └── __tests__/
@@ -195,7 +202,7 @@ The app uses **React Router v7** for URL-based navigation:
 |---|---|---|
 | `/` | LandingPage | Feature selector with cards for each module |
 | `/pbn-analytics` | AnalyticsPage | PBN dataset cleaning (active) |
-| `/insights` | InsightHubPage | Canonical employee analytics with Overview, Proyeksi Pensiun, and Standardisasi Unit tabs |
+| `/insights` | InsightHubPage | Canonical employee analytics with Overview, Proyeksi Pensiun, Standardisasi Unit, Estimasi Biaya Mutasi, and Download Data tabs |
 | `/insights-beta` | Redirect | Legacy route redirect to `/insights` |
 | `/analisis-kinerja` | PerformanceAnalysisPage | Kinerja DJPb analysis, records, dashboard, and corrections |
 | `/undangan-pelantikan` | PelantikanAgendaPage | Pelantikan agenda and document generation |
@@ -339,7 +346,7 @@ Cleaning operations are now written to MySQL in `cleaning_history`.
 2. Set either:
   - `CLEANING_DB_URL=mysql+pymysql://user:password@host:3306/pbncleaner`
   - or individual `MYSQL_*` variables.
-3. Set `MPK_DOCUMENT_ENCRYPTION_KEY` to a stable, backed-up secret for production. Back it up separately from the database.
+3. Set `MPK_DOCUMENT_ENCRYPTION_KEY` to a stable, backed-up secret for production. Back it up separately from the database. Optionally set `SERPAPI_API_KEY` for live Google Flights lookups in **Insight Hub → Estimasi Biaya Mutasi** (free tier: 250/month; falls back to distance estimates when unset).
 4. Run SQL bootstrap:
 
 ```bash

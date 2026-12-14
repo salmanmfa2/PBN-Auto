@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -147,5 +147,42 @@ describe('InsightHubPage', () => {
     });
 
     expect(screen.getByRole('button', { name: /Region Unit: Sumatera/i })).toBeInTheDocument();
+  });
+
+  it('shows a stale-data indicator while a filter refresh is in flight', async () => {
+    const user = userEvent.setup();
+    mocks.currentAuthLevel = 2;
+    let resolveRefresh: ((value: typeof sampleDashboard) => void) | undefined;
+    const pendingRefresh = new Promise<typeof sampleDashboard>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    mocks.getPbnOpenDatabaseDashboard
+      .mockResolvedValueOnce(sampleDashboard)
+      .mockReturnValueOnce(pendingRefresh);
+
+    render(
+      <MemoryRouter>
+        <InsightHubPage source="database" />
+      </MemoryRouter>,
+    );
+
+    const perintisCheckbox = await screen.findByRole('checkbox', { name: 'Perintis' });
+    await user.click(perintisCheckbox);
+
+    expect(
+      await screen.findByText('Menghitung ulang Insight Hub…'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Memperbarui data…')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveRefresh?.(sampleDashboard);
+      await pendingRefresh;
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Menghitung ulang Insight Hub…'),
+      ).not.toBeInTheDocument();
+    });
   });
 });

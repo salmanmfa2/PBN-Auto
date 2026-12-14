@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  MobilePeopleCardList,
+  MobileRetirementCardList,
+} from '../../features/insight/components/MobileInsightModals';
+import { useViewport } from '../../hooks/useViewport';
 import * as apiClient from '../../services/api';
 import type {
   PbnDashboardFilters,
@@ -6,6 +11,8 @@ import type {
   PbnDashboardRetirementPerson,
   PbnRetirementHorizon,
 } from '../../types';
+import { FullScreenSheet } from '../mobile/FullScreenSheet';
+import { ResponsiveDataView } from '../mobile/ResponsiveDataView';
 
 const ALL_PEOPLE_COLUMNS = [
   'No',
@@ -71,6 +78,8 @@ export function EmployeeTableModal({
   filters,
   onClose,
 }: EmployeeTableModalProps) {
+  const { isMobile } = useViewport();
+  const [mobileViewMode, setMobileViewMode] = useState<'cards' | 'table'>('cards');
   const [people, setPeople] = useState<PbnDashboardPeopleResponse['people']>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +137,116 @@ export function EmployeeTableModal({
     }).join(','));
     downloadCsv(`insight-hub-pegawai-${new Date().toISOString().slice(0, 10)}.csv`, availableColumns, rows);
   };
+
+  const renderPeopleTable = () => (
+    <div className="min-h-0 flex-1 overflow-auto">
+      <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+        <thead className="ih-table-head sticky top-0 z-10 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
+          <tr>
+            {visibleColumns.map((column) => (
+              <th key={column} className="border-b border-slate-800 px-3.5 py-3 font-semibold">
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-800/70">
+          {filteredPeople.map((person) => (
+            <tr
+              key={`${person.index}-${person.Nama ?? ''}`}
+              className="transition-colors hover:bg-slate-800/40"
+            >
+              {visibleColumns.map((column) => (
+                <td
+                  key={column}
+                  className={
+                    column === 'No'
+                      ? 'px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-400'
+                      : column === 'Nama'
+                        ? 'px-3.5 py-2.5 font-medium text-slate-100'
+                        : 'px-3.5 py-2.5 text-slate-300'
+                  }
+                >
+                  {column === 'No'
+                    ? person.index
+                    : ((person as unknown as Record<string, unknown>)[column] as string | number | null)
+                      ?? '—'}
+                </td>
+              ))}
+            </tr>
+          ))}
+
+          {!isLoading && filteredPeople.length === 0 && !error && (
+            <tr>
+              <td colSpan={visibleColumns.length} className="px-4 py-10 text-center text-sm text-slate-500">
+                Tidak ada pegawai yang sesuai dengan kriteria pencarian atau filter.
+              </td>
+            </tr>
+          )}
+
+          {isLoading && people.length === 0 && (
+            <tr>
+              <td colSpan={visibleColumns.length} className="px-4 py-10 text-center text-sm text-slate-500">
+                Memuat daftar pegawai…
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <FullScreenSheet
+        isOpen={true}
+        onClose={onClose}
+        title="Daftar Pegawai Sesuai Filter"
+        subtitle={
+          isLoading
+            ? 'Memperbarui daftar…'
+            : `${filteredPeople.length.toLocaleString()} dari ${people.length.toLocaleString()} pegawai`
+        }
+        headerRight={(
+          <button
+            type="button"
+            disabled={filteredPeople.length === 0}
+            onClick={exportCsv}
+            className="btn-secondary min-h-[40px] !rounded-xl !px-3 text-xs font-semibold disabled:opacity-40"
+          >
+            CSV
+          </button>
+        )}
+      >
+        <div className="space-y-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari nama, jabatan, jurusan…"
+            aria-label="Cari pegawai dalam tabel"
+            className="input py-2 text-xs"
+          />
+          {error && (
+            <p role="alert" className="text-sm text-rose-300">
+              Could not load employees: {error}
+            </p>
+          )}
+          <ResponsiveDataView
+            mode={mobileViewMode}
+            onChangeMode={setMobileViewMode}
+            countLabel={`${filteredPeople.length.toLocaleString()} pegawai`}
+            cardContent={
+              isLoading && people.length === 0
+                ? <p className="py-10 text-center text-sm text-slate-500">Memuat daftar pegawai…</p>
+                : <MobilePeopleCardList people={filteredPeople} />
+            }
+            tableContent={renderPeopleTable()}
+          />
+        </div>
+      </FullScreenSheet>
+    );
+  }
 
   return (
     <div
@@ -234,61 +353,7 @@ export function EmployeeTableModal({
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[900px] border-collapse text-left text-sm">
-            <thead className="ih-table-head sticky top-0 z-10 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
-              <tr>
-                {visibleColumns.map((column) => (
-                  <th key={column} className="border-b border-slate-800 px-3.5 py-3 font-semibold">
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {filteredPeople.map((person) => (
-                <tr
-                  key={`${person.index}-${person.Nama ?? ''}`}
-                  className="transition-colors hover:bg-slate-800/40"
-                >
-                  {visibleColumns.map((column) => (
-                    <td
-                      key={column}
-                      className={
-                        column === 'No'
-                          ? 'px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-400'
-                          : column === 'Nama'
-                            ? 'px-3.5 py-2.5 font-medium text-slate-100'
-                            : 'px-3.5 py-2.5 text-slate-300'
-                      }
-                    >
-                      {column === 'No'
-                        ? person.index
-                        : ((person as unknown as Record<string, unknown>)[column] as string | number | null)
-                          ?? '—'}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-
-              {!isLoading && filteredPeople.length === 0 && !error && (
-                <tr>
-                  <td colSpan={visibleColumns.length} className="px-4 py-10 text-center text-sm text-slate-500">
-                    Tidak ada pegawai yang sesuai dengan kriteria pencarian atau filter.
-                  </td>
-                </tr>
-              )}
-
-              {isLoading && people.length === 0 && (
-                <tr>
-                  <td colSpan={visibleColumns.length} className="px-4 py-10 text-center text-sm text-slate-500">
-                    Memuat daftar pegawai…
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {renderPeopleTable()}
       </section>
     </div>
   );
@@ -309,6 +374,8 @@ export function RetirementTableModal({
   onChangeHorizon,
   onClose,
 }: RetirementTableModalProps) {
+  const { isMobile } = useViewport();
+  const [mobileViewMode, setMobileViewMode] = useState<'cards' | 'table'>('cards');
   const [people, setPeople] = useState<PbnDashboardRetirementPerson[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -374,6 +441,140 @@ export function RetirementTableModal({
       rows,
     );
   };
+
+  const renderRetirementTable = () => (
+    <div className="min-h-0 flex-1 overflow-auto">
+      <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+        <thead className="ih-table-head sticky top-0 z-10 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
+          <tr>
+            <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">NIP</th>
+            <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Nama Gelar</th>
+            <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">UE-II</th>
+            <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Jabatan</th>
+            <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Eselon</th>
+            <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Age</th>
+            <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Tanggal Pensiun</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-800/70">
+          {filteredPeople.map((person, index) => (
+            <tr
+              key={`${person.nip ?? 'no-nip'}-${person.nama_gelar ?? 'no-name'}-${index}`}
+              className="transition-colors hover:bg-slate-800/40"
+            >
+              <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">
+                {person.nip ?? '—'}
+              </td>
+              <td className="px-3.5 py-2.5 font-medium text-slate-100">
+                {person.nama_gelar ?? '—'}
+              </td>
+              <td className="px-3.5 py-2.5 text-slate-300">
+                {person.unit_eselon_ii ?? '—'}
+              </td>
+              <td className="px-3.5 py-2.5 text-slate-300">
+                {person.jabatan ?? '—'}
+              </td>
+              <td className="px-3.5 py-2.5 text-slate-300">
+                {person.eselon ?? '—'}
+              </td>
+              <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-amber-300">
+                {person.age}
+              </td>
+              <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">
+                {person.tanggal_pensiun}
+              </td>
+            </tr>
+          ))}
+
+          {!isLoading && filteredPeople.length === 0 && !error && (
+            <tr>
+              <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
+                Tidak ada pegawai mendekati pensiun yang sesuai dengan kriteria pencarian atau filter.
+              </td>
+            </tr>
+          )}
+
+          {isLoading && people.length === 0 && (
+            <tr>
+              <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
+                Memuat daftar pegawai mendekati pensiun…
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <FullScreenSheet
+        isOpen={true}
+        onClose={onClose}
+        title={`Pegawai Mendekati Pensiun · ${horizonLabel}`}
+        subtitle={
+          isLoading
+            ? 'Memperbarui daftar…'
+            : `${filteredPeople.length.toLocaleString()} dari ${people.length.toLocaleString()} pegawai`
+        }
+        headerRight={(
+          <button
+            type="button"
+            disabled={filteredPeople.length === 0}
+            onClick={exportCsv}
+            className="btn-secondary min-h-[40px] !rounded-xl !px-3 text-xs font-semibold disabled:opacity-40"
+          >
+            CSV
+          </button>
+        )}
+      >
+        <div className="space-y-3">
+          {forecastHorizons.length > 0 && (
+            <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
+              {forecastHorizons.map((item) => (
+                <button
+                  key={item.months}
+                  type="button"
+                  onClick={() => onChangeHorizon(item.months)}
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg border px-3 py-1 text-xs font-semibold transition ${
+                    item.months === horizon
+                      ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                      : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari NIP, nama, UE-II, jabatan…"
+            aria-label="Cari pegawai mendekati pensiun"
+            className="input py-2 text-xs"
+          />
+          {error && (
+            <p role="alert" className="text-sm text-rose-300">
+              Could not load retirement employees: {error}
+            </p>
+          )}
+          <ResponsiveDataView
+            mode={mobileViewMode}
+            onChangeMode={setMobileViewMode}
+            countLabel={`${filteredPeople.length.toLocaleString()} pegawai`}
+            cardContent={
+              isLoading && people.length === 0
+                ? <p className="py-10 text-center text-sm text-slate-500">Memuat daftar pegawai mendekati pensiun…</p>
+                : <MobileRetirementCardList people={filteredPeople} />
+            }
+            tableContent={renderRetirementTable()}
+          />
+        </div>
+      </FullScreenSheet>
+    );
+  }
 
   return (
     <div
@@ -453,67 +654,7 @@ export function RetirementTableModal({
           </p>
         )}
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[980px] border-collapse text-left text-sm">
-            <thead className="ih-table-head sticky top-0 z-10 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
-              <tr>
-                <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">NIP</th>
-                <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Nama Gelar</th>
-                <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">UE-II</th>
-                <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Jabatan</th>
-                <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Eselon</th>
-                <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Age</th>
-                <th className="border-b border-slate-800 px-3.5 py-3 font-semibold">Tanggal Pensiun</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {filteredPeople.map((person, index) => (
-                <tr
-                  key={`${person.nip ?? 'no-nip'}-${person.nama_gelar ?? 'no-name'}-${index}`}
-                  className="transition-colors hover:bg-slate-800/40"
-                >
-                  <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">
-                    {person.nip ?? '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5 font-medium text-slate-100">
-                    {person.nama_gelar ?? '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5 text-slate-300">
-                    {person.unit_eselon_ii ?? '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5 text-slate-300">
-                    {person.jabatan ?? '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5 text-slate-300">
-                    {person.eselon ?? '—'}
-                  </td>
-                  <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-amber-300">
-                    {person.age}
-                  </td>
-                  <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">
-                    {person.tanggal_pensiun}
-                  </td>
-                </tr>
-              ))}
-
-              {!isLoading && filteredPeople.length === 0 && !error && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
-                    Tidak ada pegawai mendekati pensiun yang sesuai dengan kriteria pencarian atau filter.
-                  </td>
-                </tr>
-              )}
-
-              {isLoading && people.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
-                    Memuat daftar pegawai mendekati pensiun…
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {renderRetirementTable()}
       </section>
     </div>
   );

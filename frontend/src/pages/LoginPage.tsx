@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useViewport } from '../hooks/useViewport';
 import bgImage from '../assets/bg.jpg';
 
 export default function LoginPage() {
+  const { isCoarsePointer } = useViewport();
   const {
     mode,
     isLoading,
@@ -40,7 +42,7 @@ export default function LoginPage() {
   }, []);
 
   const handlePointerMove = (event: MouseEvent<HTMLElement>) => {
-    if (prefersReducedMotion) return;
+    if (prefersReducedMotion || isCoarsePointer) return;
     const { innerWidth, innerHeight } = window;
     if (!innerWidth || !innerHeight) return;
     const normX = event.clientX / innerWidth - 0.5;
@@ -144,8 +146,8 @@ export default function LoginPage() {
 
   return (
     <main
-      onMouseMove={handlePointerMove}
-      className="login-page relative isolate flex min-h-screen items-center justify-center bg-surface-950 px-4 py-12 text-slate-100 sm:px-6"
+      onMouseMove={isCoarsePointer ? undefined : handlePointerMove}
+      className="login-page relative isolate flex min-h-dvh items-center justify-center bg-surface-950 px-4 py-8 text-slate-100 sm:px-6 sm:py-12"
     >
       {renderBackdrop()}
 
@@ -219,8 +221,11 @@ export default function LoginPage() {
 
         {/* Authentication Form Section (Higher surface contrast for crisp inputs) */}
         <section className="bg-slate-950/35 p-6 sm:p-8">
-          <div className="lg:hidden">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-300">
+          <div className="mb-3 flex items-center gap-2.5 lg:hidden">
+            <span className="flex size-9 items-center justify-center rounded-xl border border-brand-400/35 bg-brand-500/15 text-xs font-bold text-brand-300">
+              MPK
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">
               MPK Workspace Mutasi Pejabat
             </p>
           </div>
@@ -388,7 +393,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="btn-primary w-full justify-center py-2.5 text-sm font-semibold shadow-md shadow-sky-950/50"
+              className="btn-primary min-h-[44px] w-full justify-center py-2.5 text-sm font-semibold shadow-md shadow-sky-950/50"
             >
               {isSubmitting ? 'Memproses…' : isRegistering ? 'Daftar sebagai User' : 'Masuk'}
             </button>
@@ -410,7 +415,7 @@ export default function LoginPage() {
                   continueAsGuest();
                   navigate('/', { replace: true });
                 }}
-                className="btn-secondary w-full justify-center bg-slate-900/75 py-2.5 text-sm font-medium backdrop-blur-xs"
+                className="btn-secondary min-h-[44px] w-full justify-center bg-slate-900/75 py-2.5 text-sm font-medium backdrop-blur-xs"
               >
                 Lanjut sebagai Guest
               </button>

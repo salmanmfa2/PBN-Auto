@@ -70,6 +70,41 @@ class UnitStandardsTests(unittest.TestCase):
         self.assertEqual(banda["total_standard"], 30)
         self.assertEqual(banda["staff_standard"], 22)
 
+    def test_abk_map_result_cache_reuses_repeated_filters(self) -> None:
+        unit_standard_service.seed_unit_locations(self.db)
+        source = pd.DataFrame({
+            "Nama Gelar": ["Pegawai"],
+            "NIP": ["1"],
+            "Unit Kerja": ["Kanwil DJPb Prov. Aceh"],
+            "Unit Eselon II": ["Kanwil Aceh"],
+            "Eselon": ["Pelaksana"],
+            "Eselon ID": [8],
+            "Tanggal Lahir": ["01/01/1990"],
+            "Sex": ["M"],
+            "Usia (th.)": [36],
+            "TMT Jabatan": ["01/01/2020"],
+            "Pendidikan Terakhir (Short)": ["S1"],
+            "Rumpun Pdd Terakhir": ["Ekonomi"],
+            "Region Homebase": ["Sumatera"],
+            "Agama": ["Islam"],
+        })
+        filters = PbnDashboardFilters(name="cache-proof-abk")
+        with patch(
+            "app.repositories.pbn_dashboard_repository.load_pbnopen_source",
+            return_value=source,
+        ):
+            results = [
+                pbn_dashboard_service.get_pbnopen_abk_map(
+                    filters,
+                    self.db,
+                    today=date(2026, 1, 2),
+                    use_cache=True,
+                )
+                for _ in range(4)
+            ]
+
+        self.assertIs(results[-1], results[-2])
+
     def test_abk_map_separates_total_and_staff_eselon_ids(self) -> None:
         unit_standard_service.seed_unit_locations(self.db)
         listed = unit_standard_service.list_unit_standards(self.db)

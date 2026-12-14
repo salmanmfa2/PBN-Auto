@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import { summarizePdf } from '../services/api';
 import type { PdfSummaryResponse } from '../types';
 import { Spinner } from '../components/Spinner';
+import { useViewport } from '../hooks/useViewport';
 
 const INSTRUCTION_PRESETS = [
   {
@@ -47,6 +48,7 @@ function downloadTextFile(filename: string, content: string): void {
 }
 
 export default function PdfSummaryPage() {
+  const { isMobile } = useViewport();
   const [file, setFile] = useState<File | null>(null);
   const [instruction, setInstruction] = useState<string>(DEFAULT_INSTRUCTION);
   const [isDragging, setIsDragging] = useState(false);
@@ -56,6 +58,7 @@ export default function PdfSummaryPage() {
   const [result, setResult] = useState<PdfSummaryResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [viewMode, setViewMode] = useState<'preview' | 'raw'>('preview');
+  const [showMobileConfig, setShowMobileConfig] = useState(true);
 
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -127,6 +130,7 @@ export default function PdfSummaryPage() {
       const response = await summarizePdf(file, instruction.trim());
       setResult(response);
       setViewMode('preview');
+      if (isMobile) setShowMobileConfig(false);
       setNotice(
         `Ringkasan ${response.page_count} halaman berhasil dibuat${
           response.chunk_count > 1
@@ -166,7 +170,7 @@ export default function PdfSummaryPage() {
     : 0;
 
   return (
-    <main className="relative isolate min-h-screen bg-surface-950 px-4 pb-14 pt-24 text-slate-100 sm:px-6 lg:pt-28">
+    <main className="relative isolate min-h-screen bg-surface-950 px-3 pb-14 pt-4 text-slate-100 sm:px-6 md:pt-24 lg:pt-28">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_80%_40%_at_50%_-5%,rgba(14,165,233,0.12),transparent)]"
@@ -178,7 +182,7 @@ export default function PdfSummaryPage() {
           <div className="flex items-start gap-3.5">
             <Link
               to="/"
-              className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:border-slate-600 hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              className="mt-1 hidden items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-brand-300 transition hover:border-slate-600 hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 md:inline-flex"
             >
               <span aria-hidden="true">←</span>
               <span>Menu utama</span>
@@ -204,8 +208,29 @@ export default function PdfSummaryPage() {
 
         {/* Main Two-Column Layout */}
         <div className="grid items-start gap-6 lg:grid-cols-[400px_1fr] xl:grid-cols-[430px_1fr]">
-          {/* Left Panel: Controls */}
-          <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-xl shadow-black/20 backdrop-blur-sm sm:p-6 lg:sticky lg:top-24">
+          {/* Left Panel: Controls (collapsible on mobile once summary exists) */}
+          {isMobile && result && !showMobileConfig ? (
+            <button
+              type="button"
+              onClick={() => setShowMobileConfig(true)}
+              className="mobile-pill flex min-h-[44px] w-full items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/80 px-4 text-xs font-semibold text-slate-200"
+            >
+              <span className="truncate">PDF: {result.filename}</span>
+              <span className="shrink-0 text-sky-300">Ubah PDF / Instruksi ▾</span>
+            </button>
+          ) : (
+          <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 shadow-xl shadow-black/20 backdrop-blur-sm sm:p-6 lg:sticky lg:top-24">
+            {isMobile && result && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowMobileConfig(false)}
+                  className="text-xs font-semibold text-sky-300"
+                >
+                  Tutup Panel Input ▴
+                </button>
+              </div>
+            )}
             {/* Step 1: File Upload */}
             <div>
               <div className="mb-2.5 flex items-center justify-between">
@@ -403,11 +428,12 @@ export default function PdfSummaryPage() {
               )}
             </button>
           </section>
+          )}
 
           {/* Right Panel: Output Reader */}
-          <section className="flex min-h-[600px] flex-col rounded-2xl border border-slate-800 bg-slate-900/75 shadow-xl shadow-black/20">
+          <section className="flex min-h-[360px] flex-col rounded-2xl border border-slate-800 bg-slate-900/75 shadow-xl shadow-black/20 lg:min-h-[600px]">
             {/* Sticky Toolbar */}
-            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-slate-800 bg-slate-900/95 px-5 py-4 backdrop-blur-md sm:px-6">
+            <div className="sticky top-14 z-10 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-slate-800 bg-slate-900/95 px-4 py-3.5 backdrop-blur-md sm:px-6 md:top-0">
               <div>
                 <h2 className="text-sm font-semibold text-slate-100">
                   Hasil Ringkasan

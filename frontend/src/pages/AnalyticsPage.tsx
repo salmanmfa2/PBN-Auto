@@ -10,6 +10,8 @@ import { DataTable } from '../features/cleaning/DataTable';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { Spinner } from '../components/Spinner';
 import { useMenuAccess } from '../contexts/MenuAccessContext';
+import { useViewport } from '../hooks/useViewport';
+import { DesktopOptimalWarning } from '../components/mobile/DesktopOptimalWarning';
 
 const SIDEBAR_DEFAULT_WIDTH = 304;
 const SIDEBAR_MIN_WIDTH = 264;
@@ -37,6 +39,7 @@ interface StagedPowerPoint {
 
 export default function AnalyticsPage() {
   const navigate = useNavigate();
+  const { isMobile } = useViewport();
   const { canEdit } = useMenuAccess();
   const canEditAnalytics = canEdit('analytics');
   const {
@@ -55,7 +58,8 @@ export default function AnalyticsPage() {
   const [activeGuide, setActiveGuide] = useState<'pbn' | 'sitasi' | null>(null);
   const [tableFilters, setTableFilters] = useState<Record<string, string[]>>({});
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(true);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(!isMobile);
+  const [warningDismissed, setWarningDismissed] = useState(false);
   const [showUploadInWorkspace, setShowUploadInWorkspace] = useState(false);
   const [copiedDatasetId, setCopiedDatasetId] = useState(false);
   const [sitasiEsiiiTemplate, setSitasiEsiiiTemplate] = useState<'standard' | 'three-row'>('standard');
@@ -247,16 +251,23 @@ export default function AnalyticsPage() {
   const parsedCustom = Number(customRow);
 
   return (
-    <div className="analytics-page flex min-h-screen flex-col bg-surface-950 text-slate-100 lg:h-screen lg:overflow-hidden">
+    <div className="analytics-page flex min-h-screen flex-col overflow-x-hidden bg-surface-950 text-slate-100 lg:h-screen lg:overflow-hidden">
+      {isMobile && !warningDismissed && (
+        <DesktopOptimalWarning
+          moduleName="PBN Analytics"
+          onContinue={() => setWarningDismissed(true)}
+          onGoHome={() => navigate('/')}
+        />
+      )}
       {/* Workbench Header */}
-      <header className="ana-header shrink-0 border-b border-slate-800 bg-slate-900/95 px-4 pb-3 pt-[4.5rem] backdrop-blur-xs sm:px-6 xl:pr-[360px] xl:pt-3.5">
+      <header className="ana-header shrink-0 border-b border-slate-800 bg-slate-900/95 px-3 pb-3 pt-4 backdrop-blur-xs md:px-6 md:pt-[4.5rem] xl:pr-[360px] xl:pt-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => navigate('/')}
               aria-label="Kembali ke menu utama"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-1.5 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              className="hidden items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-1.5 text-xs font-medium text-brand-300 transition hover:bg-slate-800 hover:text-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 md:inline-flex"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
                 <path d="M19 12H5m0 0 6 6m-6-6 6-6" />

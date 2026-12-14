@@ -15,6 +15,18 @@ _CACHE_TTL_SECONDS = 300.0
 _CACHE_LOCK = Lock()
 _CACHED_SOURCE: pd.DataFrame | None = None
 _CACHED_AT: float = 0.0
+_SOURCE_GENERATION = 0
+
+
+def get_source_generation() -> int:
+    """Monotonic token that changes whenever the cached source is replaced."""
+
+    return _SOURCE_GENERATION
+
+
+def _mark_source_changed() -> None:
+    global _SOURCE_GENERATION
+    _SOURCE_GENERATION += 1
 
 
 def invalidate_pbnopen_source_cache() -> None:
@@ -22,6 +34,7 @@ def invalidate_pbnopen_source_cache() -> None:
     with _CACHE_LOCK:
         _CACHED_SOURCE = None
         _CACHED_AT = 0.0
+        _mark_source_changed()
 
 
 def load_dataset_sheet(
@@ -58,4 +71,5 @@ def load_pbnopen_source() -> pd.DataFrame:
     with _CACHE_LOCK:
         _CACHED_SOURCE = loaded
         _CACHED_AT = monotonic()
+        _mark_source_changed()
     return loaded.copy(deep=False)

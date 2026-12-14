@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MobileRotationCardList } from '../../features/insight/components/MobileInsightModals';
+import { useViewport } from '../../hooks/useViewport';
 import * as apiClient from '../../services/api';
 import type {
   PbnDashboardFilters,
   PbnDashboardRotationPerson,
   PbnRetirementHorizon,
 } from '../../types';
+import { FullScreenSheet } from '../mobile/FullScreenSheet';
+import { ResponsiveDataView } from '../mobile/ResponsiveDataView';
 
 const ESELON_COLORS: Record<string, string> = {
   'Eselon II': '#f43f5e',
@@ -52,7 +56,7 @@ export function RetirementForecastPanel({
             Kumulatif pegawai yang pensiun dalam rentang waktu (BUP 58 th; Eselon ID 2 dan 11 = 60 th)
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Rentang proyeksi">
+        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0" role="tablist" aria-label="Rentang proyeksi">
           {forecast.map((item) => (
             <button
               key={item.months}
@@ -60,7 +64,7 @@ export function RetirementForecastPanel({
               role="tab"
               aria-selected={item.months === selectedMonths}
               onClick={() => onSelect(item.months)}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+              className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                 item.months === selectedMonths
                   ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
                   : 'border-slate-700 text-slate-300 hover:bg-slate-800'
@@ -166,6 +170,8 @@ interface RotationPeopleModalProps {
 }
 
 export function RotationPeopleModal({ filters, onClose }: RotationPeopleModalProps) {
+  const { isMobile } = useViewport();
+  const [mobileViewMode, setMobileViewMode] = useState<'cards' | 'table'>('cards');
   const [people, setPeople] = useState<PbnDashboardRotationPerson[]>([]);
   const [thresholdYears, setThresholdYears] = useState(4);
   const [isLoading, setIsLoading] = useState(true);
@@ -234,6 +240,104 @@ export function RotationPeopleModal({ filters, onClose }: RotationPeopleModalPro
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
+  const renderRotationTable = () => (
+    <div className="min-h-0 flex-1 overflow-auto">
+      <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+        <thead className="ih-table-head sticky top-0 z-10 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
+          <tr>
+            {['NIP', 'Nama Gelar', 'UE-II', 'Jabatan', 'Eselon', 'TMT Jabatan', 'Masa Jabatan'].map((column) => (
+              <th key={column} className="border-b border-slate-800 px-3.5 py-3 font-semibold">
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-800/70">
+          {filtered.map((person, index) => (
+            <tr
+              key={`${person.nip ?? 'no-nip'}-${index}`}
+              className="transition-colors hover:bg-slate-800/40"
+            >
+              <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">{person.nip ?? '—'}</td>
+              <td className="px-3.5 py-2.5 font-medium text-slate-100">{person.nama_gelar ?? '—'}</td>
+              <td className="px-3.5 py-2.5 text-slate-300">{person.unit_eselon_ii ?? '—'}</td>
+              <td className="px-3.5 py-2.5 text-slate-300">{person.jabatan ?? '—'}</td>
+              <td className="px-3.5 py-2.5 text-slate-300">{person.eselon ?? '—'}</td>
+              <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">{person.tmt_jabatan ?? '—'}</td>
+              <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-amber-300">{person.masa_jabatan}</td>
+            </tr>
+          ))}
+          {!isLoading && filtered.length === 0 && !error && (
+            <tr>
+              <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
+                Tidak ada pegawai dengan masa jabatan ≥ {thresholdYears} tahun pada filter ini.
+              </td>
+            </tr>
+          )}
+          {isLoading && people.length === 0 && (
+            <tr>
+              <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
+                Memuat daftar pegawai…
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <FullScreenSheet
+        isOpen={true}
+        onClose={onClose}
+        title="Pegawai Perlu Evaluasi Rotasi"
+        subtitle={
+          isLoading
+            ? 'Memperbarui daftar…'
+            : `Masa jabatan ≥ ${thresholdYears} th · ${filtered.length.toLocaleString()} pegawai`
+        }
+        headerRight={(
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={exportCsv}
+            className="btn-secondary min-h-[40px] !rounded-xl !px-3 text-xs font-semibold disabled:opacity-40"
+          >
+            CSV
+          </button>
+        )}
+      >
+        <div className="space-y-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari NIP, nama, UE-II, jabatan…"
+            aria-label="Cari pegawai evaluasi rotasi"
+            className="input py-2 text-xs"
+          />
+          {error && (
+            <p role="alert" className="text-sm text-rose-300">
+              Could not load rotation employees: {error}
+            </p>
+          )}
+          <ResponsiveDataView
+            mode={mobileViewMode}
+            onChangeMode={setMobileViewMode}
+            countLabel={`${filtered.length.toLocaleString()} pegawai`}
+            cardContent={
+              isLoading && people.length === 0
+                ? <p className="py-10 text-center text-sm text-slate-500">Memuat daftar pegawai…</p>
+                : <MobileRotationCardList people={filtered} thresholdYears={thresholdYears} />
+            }
+            tableContent={renderRotationTable()}
+          />
+        </div>
+      </FullScreenSheet>
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-xs sm:p-6"
@@ -293,49 +397,7 @@ export function RotationPeopleModal({ filters, onClose }: RotationPeopleModalPro
           </p>
         )}
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[980px] border-collapse text-left text-sm">
-            <thead className="ih-table-head sticky top-0 z-10 bg-slate-950 text-xs uppercase tracking-wider text-slate-400">
-              <tr>
-                {['NIP', 'Nama Gelar', 'UE-II', 'Jabatan', 'Eselon', 'TMT Jabatan', 'Masa Jabatan'].map((column) => (
-                  <th key={column} className="border-b border-slate-800 px-3.5 py-3 font-semibold">
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {filtered.map((person, index) => (
-                <tr
-                  key={`${person.nip ?? 'no-nip'}-${index}`}
-                  className="transition-colors hover:bg-slate-800/40"
-                >
-                  <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">{person.nip ?? '—'}</td>
-                  <td className="px-3.5 py-2.5 font-medium text-slate-100">{person.nama_gelar ?? '—'}</td>
-                  <td className="px-3.5 py-2.5 text-slate-300">{person.unit_eselon_ii ?? '—'}</td>
-                  <td className="px-3.5 py-2.5 text-slate-300">{person.jabatan ?? '—'}</td>
-                  <td className="px-3.5 py-2.5 text-slate-300">{person.eselon ?? '—'}</td>
-                  <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-slate-300">{person.tmt_jabatan ?? '—'}</td>
-                  <td className="px-3.5 py-2.5 font-mono text-xs tabular-nums text-amber-300">{person.masa_jabatan}</td>
-                </tr>
-              ))}
-              {!isLoading && filtered.length === 0 && !error && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
-                    Tidak ada pegawai dengan masa jabatan ≥ {thresholdYears} tahun pada filter ini.
-                  </td>
-                </tr>
-              )}
-              {isLoading && people.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
-                    Memuat daftar pegawai…
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {renderRotationTable()}
       </section>
     </div>
   );

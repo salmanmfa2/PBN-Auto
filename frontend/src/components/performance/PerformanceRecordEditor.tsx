@@ -443,7 +443,7 @@ export function PerformanceRecordEditor({
         role="dialog"
         aria-modal="true"
         aria-labelledby="performance-record-editor-title"
-        className="perf-modal flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+        className="perf-modal flex max-h-[94dvh] w-full max-w-5xl flex-col rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         <header className="flex items-start justify-between gap-4 border-b border-slate-800 p-5">
           <div>
@@ -490,7 +490,7 @@ export function PerformanceRecordEditor({
           </div>
         ) : (
           <form onSubmit={(event) => void save(event)} className="min-h-0 flex-1">
-            <div className="max-h-[calc(92vh-150px)] overflow-y-auto p-5">
+            <div className="max-h-[calc(94dvh-150px)] overflow-y-auto p-4 sm:p-5">
               {mode === 'create' && (
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-slate-400">

@@ -8,6 +8,8 @@ import type {
   PltPlhRecordFields,
 } from '../types';
 import { Spinner } from '../components/Spinner';
+import { useViewport } from '../hooks/useViewport';
+import { MobilePltCardList } from '../features/plt_plh/components/MobilePltCardList';
 
 type PendingAction = {
   kind: 'delete' | 'active';
@@ -72,6 +74,7 @@ function statusBadgeMeta(status: PltPlhMonitoringRecord['status']): {
 
 export default function PltPlhManagementPage() {
   const navigate = useNavigate();
+  const { isMobile } = useViewport();
   const { canEdit } = useMenuAccess();
   const canManageRecords = canEdit('plt-plh');
 
@@ -325,13 +328,13 @@ export default function PltPlhManagementPage() {
       />
 
       {/* Top Navigation & Command Bar */}
-      <header className="plt-header border-b border-surface-700/80 bg-surface-900/85 px-5 pb-5 pt-[4.5rem] backdrop-blur-sm xl:pr-[420px] xl:pt-5">
+      <header className="plt-header border-b border-surface-700/80 bg-surface-900/85 px-4 pb-5 pt-4 backdrop-blur-sm md:px-5 md:pt-[4.5rem] xl:pr-[420px] xl:pt-5">
         <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+              className="hidden items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800 md:inline-flex"
             >
               <span aria-hidden="true">←</span>
               <span>Menu</span>
@@ -630,8 +633,9 @@ export default function PltPlhManagementPage() {
                 Reset Filter
               </button>
             </div>
-          ) : (
-            <div className="max-h-[68vh] overflow-auto">
+          ) : (() => {
+            const tableEl = (
+              <div className="max-h-[68vh] overflow-auto">
               <table className="w-full min-w-[1100px] text-left text-sm">
                 <thead className="plt-table-head sticky top-0 z-10 bg-slate-900/95 text-xs uppercase tracking-wider text-slate-400 backdrop-blur-xs">
                   <tr>
@@ -751,7 +755,33 @@ export default function PltPlhManagementPage() {
                 </tbody>
               </table>
             </div>
-          )}
+            );
+            return isMobile ? (
+              <MobilePltCardList
+                records={filteredRecords}
+                canManageRecords={canManageRecords}
+                isSaving={isSaving}
+                formatDate={formatDate}
+                getStatusBadgeMeta={statusBadgeMeta}
+                onEdit={startEditing}
+                onToggleActive={(record) => {
+                  setActionError(null);
+                  setPendingAction({
+                    kind: 'active',
+                    record,
+                    nextActive: !record.is_active,
+                  });
+                }}
+                onDelete={(record) => {
+                  setActionError(null);
+                  setPendingAction({ kind: 'delete', record });
+                }}
+                tableContent={tableEl}
+              />
+            ) : (
+              tableEl
+            );
+          })()}
         </section>
 
         {/* ADD / EDIT MONITORING MODAL */}
@@ -764,7 +794,7 @@ export default function PltPlhManagementPage() {
             }}
           >
             <section
-              className="plt-modal my-auto w-full max-w-3xl rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl"
+              className="plt-modal my-auto max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl sm:p-6"
               role="dialog"
               aria-modal="true"
               aria-labelledby="plt-plh-form-title"

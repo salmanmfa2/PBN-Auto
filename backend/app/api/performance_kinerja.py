@@ -33,6 +33,7 @@ from app.schemas.performance_kinerja import (
     PerformanceCorrectionBatchResult,
     PerformanceUploadValidation,
     PerformanceUnitComparisonRead,
+    PerformanceReportSummaryResponse,
 )
 from app.services.kinerja import (
     common as kinerja_common,
@@ -41,6 +42,8 @@ from app.services.kinerja import (
     exports as kinerja_exports,
     records as kinerja_records,
     record_management as kinerja_record_management,
+    report as kinerja_report,
+    report_pptx as kinerja_report_pptx,
     uploads as kinerja_uploads,
 )
 
@@ -136,6 +139,32 @@ def get_performance_dashboard(
         raise _validation_error(exc) from exc
     except (RuntimeError, SQLAlchemyError) as exc:
         raise _database_error("Could not load employee performance dashboard.") from exc
+
+
+@router.get("/report-summary", response_model=PerformanceReportSummaryResponse)
+def get_performance_report_summary(
+    unit_eselon_ii: list[str] = Query(default=[]),
+    unit_eselon_iii: list[str] = Query(default=[]),
+    unit_eselon_iv: list[str] = Query(default=[]),
+    eselon: list[str] = Query(default=[]),
+    period: str | None = Query(default=None, max_length=7),
+    user: User | None = Depends(get_optional_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        return kinerja_report.get_report_summary(
+            db,
+            unit_eselon_ii,
+            eselon,
+            period,
+            unit_eselon_iii=unit_eselon_iii,
+            unit_eselon_iv=unit_eselon_iv,
+            generated_by=user.name if user is not None else "Guest",
+        )
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not generate the executive performance report summary.") from exc
 
 
 @router.get("/units/comparison", response_model=PerformanceUnitComparisonRead)
@@ -615,6 +644,39 @@ def download_performance_records(
         BytesIO(content),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="daftar-pegawai-kinerja.xlsx"'},
+    )
+
+
+@router.get("/exports/report-pptx")
+def download_performance_report_pptx(
+    unit_eselon_ii: list[str] = Query(default=[]),
+    unit_eselon_iii: list[str] = Query(default=[]),
+    unit_eselon_iv: list[str] = Query(default=[]),
+    eselon: list[str] = Query(default=[]),
+    period: str | None = Query(default=None, max_length=7),
+    user: User | None = Depends(get_optional_current_user),
+    db: Session = Depends(get_history_db),
+):
+    try:
+        summary = kinerja_report.get_report_summary(
+            db,
+            unit_eselon_ii,
+            eselon,
+            period,
+            unit_eselon_iii=unit_eselon_iii,
+            unit_eselon_iv=unit_eselon_iv,
+            generated_by=user.name if user is not None else "Guest",
+        )
+        content = kinerja_report_pptx.build_performance_report_pptx(summary)
+    except ValueError as exc:
+        raise _validation_error(exc) from exc
+    except (FileNotFoundError, RuntimeError, SQLAlchemyError) as exc:
+        raise _database_error("Could not export the executive performance PowerPoint report.") from exc
+    filename = f"laporan-kinerja-{summary['period']}.pptx"
+    return StreamingResponse(
+        BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

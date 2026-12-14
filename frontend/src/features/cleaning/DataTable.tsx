@@ -99,7 +99,7 @@ export function DataTable({ preview, filters = {}, onFilterChange, onClearFilter
                 };
 
                 return (
-                  <div className="absolute left-0 top-full z-40 mt-1 w-64 rounded-md border border-surface-600 bg-surface-800 p-3 text-left shadow-xl" onClick={(event) => event.stopPropagation()}>
+                  <div className="fixed inset-x-4 top-20 z-50 mt-1 rounded-md border border-surface-600 bg-surface-800 p-3 text-left shadow-xl md:absolute md:inset-x-auto md:left-0 md:top-full md:z-40 md:w-64" onClick={(event) => event.stopPropagation()}>
                     <input
                       autoFocus
                       type="search"

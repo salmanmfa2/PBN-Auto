@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useViewport } from '../hooks/useViewport';
 import { submitUserFeedback } from '../services/api';
 import { FEEDBACK_MENU_OPTIONS, type FeedbackMenu } from '../types';
+import { BottomSheet } from './mobile/BottomSheet';
 
 type FeedbackWidgetProps = {
   isOpen: boolean;
@@ -9,6 +11,7 @@ type FeedbackWidgetProps = {
 };
 
 export function FeedbackWidget({ isOpen, onOpen, onClose }: FeedbackWidgetProps) {
+  const { isMobile } = useViewport();
   const [menu, setMenu] = useState<FeedbackMenu | ''>('');
   const [feedback, setFeedback] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,6 +46,81 @@ export function FeedbackWidget({ isOpen, onOpen, onClose }: FeedbackWidgetProps)
     }
   };
 
+  const renderForm = () => (
+    <form onSubmit={(event) => void submitFeedback(event)} className="space-y-3 p-4">
+      <label htmlFor="feedback-menu" className="block text-xs font-medium text-slate-300">
+        Menu
+        <select
+          id="feedback-menu"
+          required
+          value={menu}
+          onChange={(event) => {
+            setMenu(event.target.value as FeedbackMenu | '');
+            setError(null);
+            setNotice(null);
+          }}
+          className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-400"
+        >
+          <option value="">Pilih menu</option>
+          {FEEDBACK_MENU_OPTIONS.map((option) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+        </select>
+      </label>
+
+      <label htmlFor="feedback-message" className="block text-xs font-medium text-slate-300">
+        Feedback
+        <textarea
+          id="feedback-message"
+          required
+          minLength={1}
+          maxLength={5000}
+          rows={4}
+          value={feedback}
+          onChange={(event) => {
+            setFeedback(event.target.value);
+            setError(null);
+            setNotice(null);
+          }}
+          placeholder="Tuliskan masukan atau masalah yang ditemui…"
+          className="mt-1.5 w-full resize-y rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-400"
+        />
+      </label>
+
+      {error && (
+        <p role="alert" className="rounded-lg border border-rose-700/50 bg-rose-900/20 px-3 py-2 text-xs text-rose-200">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded-lg border border-emerald-700/50 bg-emerald-900/20 px-3 py-2 text-xs text-emerald-200">
+          {notice}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={!menu || !feedback.trim() || isSubmitting}
+        className="min-h-[44px] w-full rounded-lg bg-brand-500 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {isSubmitting ? 'Mengirim…' : 'Kirim Feedback'}
+      </button>
+    </form>
+  );
+
+  if (isMobile) {
+    return (
+      <BottomSheet
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Kirim Feedback"
+        subtitle="Masukan akan dibaca oleh Admin."
+      >
+        {renderForm()}
+      </BottomSheet>
+    );
+  }
+
   return (
     <div className="fixed bottom-4 right-16 z-[55] flex flex-col items-end gap-3">
       {isOpen && (
@@ -68,65 +146,7 @@ export function FeedbackWidget({ isOpen, onOpen, onClose }: FeedbackWidgetProps)
             </button>
           </header>
 
-          <form onSubmit={(event) => void submitFeedback(event)} className="space-y-3 p-4">
-            <label htmlFor="feedback-menu" className="block text-xs font-medium text-slate-300">
-              Menu
-              <select
-                id="feedback-menu"
-                required
-                value={menu}
-                onChange={(event) => {
-                  setMenu(event.target.value as FeedbackMenu | '');
-                  setError(null);
-                  setNotice(null);
-                }}
-                className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-400"
-              >
-                <option value="">Pilih menu</option>
-                {FEEDBACK_MENU_OPTIONS.map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
-            </label>
-
-            <label htmlFor="feedback-message" className="block text-xs font-medium text-slate-300">
-              Feedback
-              <textarea
-                id="feedback-message"
-                required
-                minLength={1}
-                maxLength={5000}
-                rows={4}
-                value={feedback}
-                onChange={(event) => {
-                  setFeedback(event.target.value);
-                  setError(null);
-                  setNotice(null);
-                }}
-                placeholder="Tuliskan masukan atau masalah yang ditemui…"
-                className="mt-1.5 w-full resize-y rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-400"
-              />
-            </label>
-
-            {error && (
-              <p role="alert" className="rounded-lg border border-rose-700/50 bg-rose-900/20 px-3 py-2 text-xs text-rose-200">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="rounded-lg border border-emerald-700/50 bg-emerald-900/20 px-3 py-2 text-xs text-emerald-200">
-                {notice}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={!menu || !feedback.trim() || isSubmitting}
-              className="w-full rounded-lg bg-brand-500 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSubmitting ? 'Mengirim…' : 'Kirim Feedback'}
-            </button>
-          </form>
+          {renderForm()}
         </section>
       )}
 
