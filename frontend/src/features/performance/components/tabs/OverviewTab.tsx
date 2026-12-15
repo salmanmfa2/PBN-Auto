@@ -12,10 +12,12 @@ import type {
 } from '../../api/performanceTypes';
 import { formatCount, numberFormatter } from '../../utils/performanceFormatters';
 import { OverviewMultiSelect } from '../OverviewMultiSelect';
+import { MobileOverviewFilterSheet } from '../mobile/MobileOverviewFilterSheet';
 import { OverviewInsightCard } from './OverviewInsightCard';
 import { OverviewKpiCards } from './OverviewKpiCards';
 
 interface OverviewTabProps {
+  isMobile: boolean;
   analysis: PerformanceDashboardResponse | null;
   isLoading: boolean;
   isDashboardRefreshing: boolean;
@@ -44,6 +46,7 @@ interface OverviewTabProps {
 }
 
 export function OverviewTab({
+  isMobile,
   analysis,
   isLoading,
   isDashboardRefreshing,
@@ -127,12 +130,29 @@ export function OverviewTab({
         </div>
 
         {analysis?.dataset && (
-          <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
-            <OverviewMultiSelect label="Unit Eselon II" options={analysis.unit_eselon_ii_options} selected={selectedUnit} onChange={onChangeSelectedUnit} />
-            <OverviewMultiSelect label="Unit Eselon III" options={analysis.unit_eselon_iii_options} selected={selectedEselonIII} onChange={onChangeSelectedEselonIII} />
-            <OverviewMultiSelect label="Unit Eselon IV" options={analysis.unit_eselon_iv_options} selected={selectedEselonIV} onChange={onChangeSelectedEselonIV} />
-            <OverviewMultiSelect label="Eselon" options={analysis.eselon_options} selected={selectedEselon} onChange={onChangeSelectedEselon} />
-          </div>
+          isMobile ? (
+            <MobileOverviewFilterSheet
+              unitEselonIIOptions={analysis.unit_eselon_ii_options}
+              unitEselonIIIOptions={analysis.unit_eselon_iii_options}
+              unitEselonIVOptions={analysis.unit_eselon_iv_options}
+              eselonOptions={analysis.eselon_options}
+              selectedUnit={selectedUnit}
+              selectedEselonIII={selectedEselonIII}
+              selectedEselonIV={selectedEselonIV}
+              selectedEselon={selectedEselon}
+              onChangeUnit={onChangeSelectedUnit}
+              onChangeEselonIII={onChangeSelectedEselonIII}
+              onChangeEselonIV={onChangeSelectedEselonIV}
+              onChangeEselon={onChangeSelectedEselon}
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+              <OverviewMultiSelect label="Unit Eselon II" options={analysis.unit_eselon_ii_options} selected={selectedUnit} onChange={onChangeSelectedUnit} />
+              <OverviewMultiSelect label="Unit Eselon III" options={analysis.unit_eselon_iii_options} selected={selectedEselonIII} onChange={onChangeSelectedEselonIII} />
+              <OverviewMultiSelect label="Unit Eselon IV" options={analysis.unit_eselon_iv_options} selected={selectedEselonIV} onChange={onChangeSelectedEselonIV} />
+              <OverviewMultiSelect label="Eselon" options={analysis.eselon_options} selected={selectedEselon} onChange={onChangeSelectedEselon} />
+            </div>
+          )
         )}
       </div>
 

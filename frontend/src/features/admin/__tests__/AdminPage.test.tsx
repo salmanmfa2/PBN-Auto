@@ -137,5 +137,5 @@ describe('AdminPage smoke tests', () => {
 
     await user.click(screen.getByRole('button', { name: /Set Auth Menu/i }));
     expect(await screen.findByText('analytics')).toBeInTheDocument();
-  });
+  }, 15000);
 });

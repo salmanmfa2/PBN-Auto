@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useMenuAccess } from '../../contexts/MenuAccessContext';
+import { useViewport } from '../../hooks/useViewport';
 import {
   clearPerformanceCache,
   deletePerformanceCacheEntriesByPrefix,
@@ -9,6 +10,7 @@ import { PerformanceRefreshBar } from '../../components/performance/PerformanceD
 import { ColumnResizeHandle } from './components/ColumnResizeHandle';
 import { MiningPdfSkepTab } from './components/MiningPdfSkepTab';
 import { ModuleLoadTelemetryBar } from './components/ModuleLoadTelemetryBar';
+import { MobilePerformanceHeader } from './components/mobile/MobilePerformanceHeader';
 import { PerformanceDatasetSidebar } from './components/PerformanceDatasetSidebar';
 import { PerformanceHeader } from './components/PerformanceHeader';
 import { PerformanceModalsHost } from './components/PerformanceModalsHost';
@@ -24,6 +26,10 @@ import { usePerformanceViewState } from './hooks/usePerformanceViewState';
 import { useRecordTableColumns } from './hooks/useRecordTableColumns';
 import { useUnitTableColumns } from './hooks/useUnitTableColumns';
 import {
+  PERFORMANCE_TABS,
+  type UnitSortKey,
+} from './utils/performanceConstants';
+import {
   currentPeriod,
   errorMessage,
   getRelatedPeriodCachePrefixes,
@@ -32,6 +38,7 @@ import {
 export default function PerformanceAnalysisPage() {
   const { user } = useAuth();
   const { canEdit } = useMenuAccess();
+  const { isMobile } = useViewport();
   const isVisitor = user?.auth_level === 5;
   const isSuperAdmin = user?.auth_level === 3 || user?.auth_level === 4;
   const canEditPerformance = canEdit('analisis-kinerja');
@@ -206,9 +213,20 @@ export default function PerformanceAnalysisPage() {
   const isModuleLoadInProgress = dashboard.moduleLoadDurationMs === null;
   const isDataRefreshing = dashboard.isDashboardRefreshing
     || (activeTab === 'employees' && records.isRecordsBusy);
-  const contentColumnClass = view.isDatasetSidebarOpen
+  const contentColumnClass = !isMobile && view.isDatasetSidebarOpen
     ? 'lg:col-start-2'
     : 'lg:col-span-2 lg:col-start-1';
+
+  const handleSelectPeriod = (nextPeriod: string) => {
+    dashboard.setSelectedPeriod(nextPeriod);
+    setQuarter(nextPeriod.slice(0, 2));
+    setYear(nextPeriod.slice(3));
+    records.setRecordPage(1);
+    dataMgmt.setFullValidation(null);
+    dataMgmt.setCorrectionSyncError(null);
+    dataMgmt.setCorrectionSyncNotice(null);
+    dataMgmt.setCorrectionSyncPreview(null);
+  };
 
   return (
     <main className="performance-analysis-page relative isolate min-h-screen bg-surface-950 text-slate-100">
@@ -217,12 +235,28 @@ export default function PerformanceAnalysisPage() {
         aria-hidden="true"
       />
       <div className="mx-auto grid max-w-[105.8rem] grid-cols-1 gap-4 px-4 pb-12 pt-5 sm:px-6 sm:pt-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start lg:gap-x-6">
-        <PerformanceHeader
-          isDatasetSidebarOpen={view.isDatasetSidebarOpen}
-          contentColumnClass={contentColumnClass}
-          onToggleSidebar={view.toggleDatasetSidebar}
-          onOpenGuide={() => view.setIsPerformanceGuideOpen(true)}
-        />
+        {isMobile ? (
+          <MobilePerformanceHeader
+            analysis={dashboard.analysis}
+            selectedPeriod={dashboard.selectedPeriod ?? null}
+            isPeriodLoading={isPeriodLoading}
+            isSuperAdmin={isSuperAdmin}
+            activeTab={activeTab}
+            tabs={PERFORMANCE_TABS}
+            onSelectPeriod={handleSelectPeriod}
+            onOpenDataManagement={() => dataMgmt.setIsDataManagementOpen(true)}
+            onOpenReport={() => view.setIsPerformanceReportOpen(true)}
+            onOpenGuide={() => view.setIsPerformanceGuideOpen(true)}
+            onSelectTab={setActiveTab}
+          />
+        ) : (
+          <PerformanceHeader
+            isDatasetSidebarOpen={view.isDatasetSidebarOpen}
+            contentColumnClass={contentColumnClass}
+            onToggleSidebar={view.toggleDatasetSidebar}
+            onOpenGuide={() => view.setIsPerformanceGuideOpen(true)}
+          />
+        )}
         <ModuleLoadTelemetryBar
           tasks={dashboard.moduleLoadTasks}
           elapsedMs={dashboard.moduleLoadElapsedMs}
@@ -240,7 +274,7 @@ export default function PerformanceAnalysisPage() {
             }
           />
         )}
-        {view.isDatasetSidebarOpen && (
+        {!isMobile && view.isDatasetSidebarOpen && (
           <PerformanceDatasetSidebar
             analysis={dashboard.analysis}
             isSuperAdmin={isSuperAdmin}
@@ -251,16 +285,7 @@ export default function PerformanceAnalysisPage() {
             datasetDeleteNotice={dataMgmt.datasetDeleteNotice}
             onToggleSidebar={view.toggleDatasetSidebar}
             onOpenDataManagement={() => dataMgmt.setIsDataManagementOpen(true)}
-            onSelectPeriod={(nextPeriod) => {
-              dashboard.setSelectedPeriod(nextPeriod);
-              setQuarter(nextPeriod.slice(0, 2));
-              setYear(nextPeriod.slice(3));
-              records.setRecordPage(1);
-              dataMgmt.setFullValidation(null);
-              dataMgmt.setCorrectionSyncError(null);
-              dataMgmt.setCorrectionSyncNotice(null);
-              dataMgmt.setCorrectionSyncPreview(null);
-            }}
+            onSelectPeriod={handleSelectPeriod}
             onDeletePeriod={(periodToDelete) => void dataMgmt.deleteDatasetPeriod(periodToDelete)}
           />
         )}
@@ -270,9 +295,10 @@ export default function PerformanceAnalysisPage() {
               {dashboard.error}
             </div>
           )}
-          <PerformanceTabs activeTab={activeTab} onChange={setActiveTab} />
+          {!isMobile && <PerformanceTabs activeTab={activeTab} onChange={setActiveTab} />}
           {activeTab === 'overview' && (
             <OverviewTab
+              isMobile={isMobile}
               analysis={dashboard.analysis}
               isLoading={dashboard.isLoading}
               isDashboardRefreshing={dashboard.isDashboardRefreshing}
@@ -302,6 +328,7 @@ export default function PerformanceAnalysisPage() {
           )}
           {activeTab === 'units' && (
             <UnitsTab
+              isMobile={isMobile}
               analysis={dashboard.analysis}
               isLoading={dashboard.isLoading}
               isDashboardRefreshing={dashboard.isDashboardRefreshing}
@@ -328,6 +355,7 @@ export default function PerformanceAnalysisPage() {
               }}
               onExportUnitAnalysis={() => void dashboard.exportUnitAnalysis()}
               onSortColumn={(key) => dashboard.setUnitSort((curr) => ({ key, direction: curr?.key === key && curr.direction === 'asc' ? 'desc' : 'asc' }))}
+              onSelectSortKey={(key) => dashboard.setUnitSort(key ? { key: key as UnitSortKey, direction: 'desc' } : null)}
               onToggleUnitExpanded={dashboard.toggleUnitExpanded}
               onOpenUnitComparison={(target) => void dashboard.openUnitComparison(target)}
               renderResizeHandle={(column) => <ColumnResizeHandle {...unitCols.getResizeHandleProps(column)} />}
@@ -335,6 +363,7 @@ export default function PerformanceAnalysisPage() {
           )}
           {activeTab === 'employees' && (
             <EmployeesTab
+              isMobile={isMobile}
               isVisitor={isVisitor}
               canEditPerformance={canEditPerformance}
               isRecordsBusy={records.isRecordsBusy}
