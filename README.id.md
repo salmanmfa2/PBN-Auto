@@ -6,7 +6,7 @@ Nama aplikasi web pada tab browser adalah **MPK Workspace**; PBN Cleaner tetap m
 
 ## Catatan Rilis
 
-Pembaruan web saat ini adalah **2.0**: [Catatan pembaruan Web 2.0](./Update%20Notes/Update%20Notes%202.0%20Web.md), dengan rilis sebelumnya terdokumentasi pada [1.7.3](./Update%20Notes/Update%20Notes%201.7.3%20Web.md), [1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md), [1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md) (final), [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), dan [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md). Status rilis desktop didokumentasikan terpisah; pembaruan ini tidak menyatakan adanya build desktop yang terkait.
+Pembaruan web saat ini adalah **2.0**: [Catatan pembaruan 2.x](./Update%20Notes/Update%20Notes%202.x.md). Seluruh rilis Web dan Desktop 1.x sebelumnya (1.1.0–1.7.3) terdokumentasi di [Catatan pembaruan 1.x](./Update%20Notes/Update%20Notes%201.x.md). Status rilis desktop didokumentasikan terpisah; pembaruan ini tidak menyatakan adanya build desktop yang terkait.
 
 Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub**, tanpa sistem login. Modul web mencakup akun, monitoring Plt./Plh., pelantikan, Analisis Kinerja, Penyusunan Kandidat, dokumen MPK, Summary PDF by Groq, serta Template Studio. Fitur **Simulasi Mutasi SDM** kini terintegrasi penuh di dalam **Insight Hub → Standardisasi Unit**, dan menu terpisah placeholder **Simulasi Mutasi** telah dihapus.
 
@@ -18,8 +18,7 @@ Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub
 | **Penghapusan Duplikat** | ✅ Aktif | Memilih kolom sebagai kunci unik serta menghapus duplikat dengan statistik hasil |
 | **Pengelolaan Kolom** | ✅ Aktif | Menyembunyikan atau menghapus kolom serta mengganti nama kolom secara langsung dengan pratinjau tabel |
 | **Ekspor** | ✅ Aktif | Mengunduh data dalam format `.csv` atau `.xlsx` |
-| **Insight Hub** | ✅ Aktif | Dashboard PBN Open + Edu + HB dengan jumlah pegawai dan distribusi data |
-| **Insight Hub (web)** | ✅ Live | Database PBN Open dengan tab Overview, Proyeksi Pensiun, **Standardisasi Unit** (peta ABK & **Zona Unit** 38 provinsi + **Simulasi Mutasi SDM** terintegrasi), **Estimasi Biaya Mutasi** (estimator unit-ke-unit berbasis koordinat & bandara terdekat dengan peta rute interaktif, cache-first SerpApi + peringatan `>7 hari`, viewer cache & riwayat sesi, serta formula darat/SBM kustom), dan **Download Data** (Level 2+) |
+| **Insight Hub** | ✅ Aktif | Analitik PBN Open + Edu + HB & database PBN Open dengan tab Overview, Proyeksi Pensiun, **Standardisasi Unit** (peta ABK & **Zona Unit** 38 provinsi + **Simulasi Mutasi SDM** terintegrasi), **Estimasi Biaya Mutasi** (estimator unit-ke-unit berbasis koordinat & bandara terdekat dengan peta rute interaktif, cache-first SerpApi + peringatan `>7 hari`, viewer cache & riwayat sesi, serta formula darat/SBM kustom), dan **Download Data** (Level 2+) |
 | **Analisis Kinerja DJPb (web)** | ✅ Aktif | Riwayat beberapa triwulan, perbandingan Unit Eselon II dengan triwulan sebelumnya, filter dan ekspor per periode; Super Admin dan God User dapat mengunggah atau menyesuaikan data |
 | **Manajemen Plt./Plh.** | ✅ Aktif | Memantau penugasan, menghitung masa kerja/status, menampilkan notifikasi, memilih pejabat pengganti dari PBN Open, dan mengekspor data |
 | **Generate ND Undangan Pelantikan (web)** | ✅ Aktif | Alur utama semua sheet, Lite View dan lebar kolom tersimpan, toggle Daring/Luring, pilihan unduhan dokumen per Unit/moda, serta lampiran ND Pengantar |
@@ -38,7 +37,7 @@ Navigasi utama aplikasi desktop hanya berisi **PBN Analytics** dan **Insight Hub
 
 ## Teknologi
 
-**Frontend:** React 19 · Vite · TypeScript · Tailwind CSS v3 · React Router v7 · TanStack Table · Axios
+**Frontend:** React 19 · Vite · TypeScript · Tailwind CSS v3 · React Router v7 · TanStack Table · Axios · Vitest · React Testing Library · oxlint
 
 **Backend:** Python 3.11+ · FastAPI · SQLAlchemy · Pydantic · Pandas · openpyxl · Groq Python SDK · pwdlib/Argon2 · cryptography/Fernet · Uvicorn
 
@@ -54,12 +53,25 @@ Project PBNCleaner/
 │   │   │   ├── upload.py          # POST /upload
 │   │   │   ├── cleaning.py        # POST /clean/*
 │   │   │   ├── dataset.py         # GET /dataset/:id, GET /export/*
-│   │   │   ├── auth.py            # Login, preferensi, dan endpoint akun web
-│   │   │   ├── chat.py            # Endpoint Groq chat terautentikasi
-│   │   │   ├── plt_plh.py         # Monitoring Plt./Plh. dan pencarian pejabat
-│   │   │   ├── pelantikan_agenda.py # Agenda Pelantikan dan pembuatan dokumen
+│   │   │   ├── auth.py            # Login, sesi, preferensi, dan akun/database admin
+│   │   │   ├── menu_access.py     # Kebijakan View/Edit menu berbasis peran
+│   │   │   ├── insights.py        # Dashboard PBN dari dataset unggahan
+│   │   │   ├── insights_beta.py   # Insight Hub berbasis database
+│   │   │   ├── unit_standards.py  # Standardisasi ABK & Zona Unit
+│   │   │   ├── abk_mutation_simulations.py # Simulasi Mutasi SDM
 │   │   │   ├── flight_estimate.py # Estimasi Biaya Mutasi & cache tarif penerbangan
-│   │   │   └── mpk_documents.py   # Pustaka dokumen dan version control MPK
+│   │   │   ├── performance_kinerja.py # Analisis Kinerja DJPb
+│   │   │   ├── pelantikan_agenda.py # Agenda Pelantikan dan pembuatan dokumen
+│   │   │   ├── plt_plh.py         # Monitoring Plt./Plh. dan pencarian pejabat
+│   │   │   ├── mutation_analysis.py # Analisis Mutasi/Promosi & Talent Finder
+│   │   │   ├── candidate_preparation.py # Penyusunan Kandidat
+│   │   │   ├── fragment_petikan.py # Pemotongan PDF & ekspor ZIP
+│   │   │   ├── pdf_summary.py     # Ringkasan PDF dengan Groq
+│   │   │   ├── mpk_documents.py   # Pustaka dokumen dan version control MPK
+│   │   │   ├── templates.py       # Template Studio admin API
+│   │   │   ├── chat.py            # Endpoint Groq chat terautentikasi
+│   │   │   ├── feedback.py        # Feedback pengguna & inbox Admin
+│   │   │   └── stored_datasets.py # Pengelolaan dataset tersimpan
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
 │   │   │   ├── pbn_edu.py         # PBN Open + Edu mode
@@ -67,52 +79,67 @@ Project PBNCleaner/
 │   │   │   ├── sitasi_esiii.py    # Sitasi Es.III mode
 │   │   │   └── sitasi_esiv.py     # Sitasi Es.IV mode
 │   │   ├── services/
-│   │   │   └── dataset_service.py # DataFrame logic & mode routing
+│   │   │   ├── kinerja/           # Modul Analisis Kinerja (dashboard, koreksi, laporan, ekspor)
+│   │   │   ├── pelantikan_agenda/ # Modul Agenda Pelantikan (agendas, roster, documents, exports)
+│   │   │   ├── template_studio/   # Registry, inspektor OOXML, penyimpanan, lifecycle & pratinjau
+│   │   │   ├── flight_estimate/   # Resolver bandara, pricing cache-first & riwayat sesi
+│   │   │   └── dataset_service.py # Logika DataFrame & routing mode pembersihan
 │   │   ├── schemas/
-│   │   │   └── dataset.py         # Skema Pydantic
+│   │   │   └── dataset.py         # Skema Pydantic (plus skema per domain)
 │   │   └── storage/
 │   │       └── dataset_store.py   # Penyimpanan dalam memori
+│   ├── sql/                       # Skrip DDL MySQL berurutan (001_ sampai 012_)
 │   ├── main.py                    # FastAPI app entry
 │   ├── run_server.py              # Uvicorn launcher with port detection
 │   └── requirements.txt
 │
 ├── frontend/
 │   └── src/
-│       ├── pages/                 # React Router pages
-│       │   ├── LandingPage.tsx    # / route (feature selector)
-│       │   ├── AnalyticsPage.tsx  # /pbn-analytics route
-│       │   ├── InsightHubPage.tsx  # /insights route
-│       │   ├── PltPlhManagementPage.tsx # Monitoring khusus web
-│       │   ├── PelantikanAgendaPage.tsx # Alur agenda khusus web
-│       │   ├── LoginPage.tsx      # Login/registrasi/Guest web
-│       │   └── AdminPage.tsx      # Administrasi akun web
+│       ├── pages/                 # Route shell & halaman React Router
+│       │   ├── LandingPage.tsx            # / (thin shell -> features/landing/)
+│       │   ├── AnalyticsPage.tsx          # /pbn-analytics
+│       │   ├── InsightHubPage.tsx         # /insights
+│       │   ├── PerformanceAnalysisPage.tsx # /analisis-kinerja (thin shell -> features/performance/)
+│       │   ├── PelantikanAgendaPage.tsx   # /undangan-pelantikan (thin shell -> features/pelantikan/)
+│       │   ├── PltPlhManagementPage.tsx   # /manajemen-plt-plh
+│       │   ├── MutationAnalysisPage.tsx   # /analisis-mutasi
+│       │   ├── CandidatePreparationPage.tsx # /penyusunan-kandidat
+│       │   ├── FragmentPetikanPage.tsx    # /fragment-petikan
+│       │   ├── PdfSummaryPage.tsx         # /summary-pdf-groq
+│       │   ├── MpkDocumentPage.tsx        # /bahan-pendukung-mpk
+│       │   ├── AdminPage.tsx              # /admin
+│       │   └── LoginPage.tsx              # /login
 │       ├── components/
 │       │   ├── AppToolbar.tsx      # Jam, tema, dan toolbar utilitas
 │       │   ├── ChatWidget.tsx      # Groq chat pengguna login
+│       │   ├── FeedbackWidget.tsx  # Formulir masukan bertag menu
 │       │   ├── ErrorBanner.tsx
 │       │   └── Spinner.tsx
 │       ├── contexts/
-│       │   └── AuthContext.tsx    # Status sesi dan Guest
-│       ├── features/
-│       │   ├── upload/
-│       │   │   └── UploadZone.tsx
-│       │   ├── cleaning/
-│       │   │   ├── DataTable.tsx
-│       │   │   ├── ColumnManager.tsx
-│       │   │   └── DuplicateRemover.tsx
-│       │   ├── templates/
-│       │   │   └── TemplateStudioTab.tsx
-│       │   └── flight_estimate/
-│       │       └── FlightEstimateTab.tsx
+│       │   ├── AuthContext.tsx     # Status sesi dan Guest
+│       │   └── MenuAccessContext.tsx # Kebijakan View/Edit per menu
+│       ├── features/              # Modul domain (komponen, hook, utilitas, dan tes Vitest)
+│       │   ├── landing/           # Modul halaman utama & pengujian
+│       │   ├── pelantikan/        # PelantikanWorkspace, 6 hook, 15 komponen, utilitas & 5 suite tes
+│       │   ├── performance/       # Modul Analisis Kinerja, API & pengujian
+│       │   ├── templates/         # TemplateStudioTab, komponen, hook & pengujian
+│       │   ├── flight_estimate/   # FlightEstimateTab, peta rute, hook & pengujian
+│       │   ├── insight/           # Kartu mobile & Simulasi Mutasi
+│       │   ├── upload/            # UploadZone & StoredRuns
+│       │   └── cleaning/          # DataTable, ColumnManager, DuplicateRemover
 │       ├── hooks/
-│       │   └── useDataset.ts      # All app state & API calls
+│       │   ├── useDataset.ts      # State & panggilan API pembersihan dataset
+│       │   ├── useInsightHub.ts   # State & caching Insight Hub
+│       │   └── useViewport.ts     # Deteksi viewport mobile/desktop
 │       ├── services/
-│       │   └── api.ts             # Axios API layer
+│       │   ├── api/               # Klien API per domain (client, download, pelantikan, templates, flightEstimate)
+│       │   └── api.ts             # Monolit lama (dipisah bertahap ke services/api/)
 │       ├── types/
 │       │   └── index.ts           # TypeScript interfaces
-│       ├── App.tsx                # React Router setup
+│       ├── App.tsx                # React Router setup & route guards
 │       └── main.tsx               # BrowserRouter wrapper
 │
+├── docs/                          # Guardrails arsitektur (CLAUDE.md, ARCHITECTURE.md) & rencana domain
 ├── config.json                    # Mode host jaringan dan konfigurasi port terpusat
 ├── resolve-network-config.ps1     # Mendeteksi host LAN aktif dan origin CORS
 ├── run-app-testing.bat            # Local dev launcher
@@ -197,13 +224,13 @@ Aplikasi menggunakan **React Router v7** untuk navigasi berbasis URL:
 | `/` | LandingPage | Pemilih fitur dengan kartu untuk setiap modul |
 | `/pbn-analytics` | AnalyticsPage | Pembersihan dataset PBN (aktif) |
 | `/insights` | InsightHubPage | Dashboard analitik PBN Open dengan tab Overview, Proyeksi Pensiun, Standardisasi Unit, Estimasi Biaya Mutasi, dan Download Data |
-| `/insights-beta` | InsightHubPage | Analitik PBN Open dari database |
+| `/insights-beta` | Redirect | Pengalihan rute lama ke `/insights` |
 | `/analisis-kinerja` | PerformanceAnalysisPage | Dashboard, perbandingan, data pegawai, koreksi, dan ekspor kinerja |
 | `/analisis-mutasi` | MutationAnalysisPage | Analisis Mutasi/Promosi dan Talent Finder |
 | `/fragment-petikan` | FragmentPetikanPage | Pemotongan PDF menjadi fragmen dan ZIP |
 | `/manajemen-plt-plh` | PltPlhManagementPage | Tabel monitoring Plt./Plh., notifikasi, dan ekspor |
 | `/undangan-pelantikan` | PelantikanAgendaPage | Alur semua sheet utama dan riwayat agenda |
-| `/undangan-pelantikan/:agendaId` | PelantikanAgendaPage | Membuka kembali agenda, termasuk agenda lama satu sheet |
+| `/undangan-pelantikan/:agendaId` | PelantikanAgendaPage | Membuka kembali atau mengelola agenda pelantikan tersimpan |
 | `/undangan-pelantikan-experimental` | Redirect | Rute lama diarahkan ke alur utama |
 | `/penyusunan-kandidat` | CandidatePreparationPage | Workspace kandidat dan pembuatan profil PPTX |
 | `/summary-pdf-groq` | PdfSummaryPage | Ringkasan PDF teks dengan Groq |

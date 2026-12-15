@@ -2,7 +2,7 @@
 
 A full-stack modular web application for PBN data cleaning and analytics. The web application is named MPK Workspace; PBN Cleaner remains the project and repository name.
 
-Current web update: **2.0** — [Web update notes](./Update%20Notes/Update%20Notes%202.0%20Web.md). Previous updates include [1.7.3](./Update%20Notes/Update%20Notes%201.7.3%20Web.md), [1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md), while the earlier **1.7.1** release remains final and is documented at [1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md). Earlier implementation updates are documented in [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), and the earlier update notes. The desktop release status is documented separately; this update does not claim an unrelated desktop build.
+Current web update: **2.0** — [Web update notes 2.x](./Update%20Notes/Update%20Notes%202.x.md). All earlier 1.x Web and Desktop releases (1.1.0–1.7.3) are archived in [Update Notes 1.x](./Update%20Notes/Update%20Notes%201.x.md). The desktop release status is documented separately; this update does not claim an unrelated desktop build.
 
 ## Features
 
@@ -26,7 +26,7 @@ Current web update: **2.0** — [Web update notes](./Update%20Notes/Update%20Not
 
 ## Tech Stack
 
-**Frontend:** React 19 · Vite · TypeScript · Tailwind CSS v3 · React Router v7 · TanStack Table · Axios
+**Frontend:** React 19 · Vite · TypeScript · Tailwind CSS v3 · React Router v7 · TanStack Table · Axios · Vitest · React Testing Library · oxlint
 
 **Backend:** Python 3.11+ · FastAPI · SQLAlchemy · Pydantic · Pandas · openpyxl · Groq · pwdlib/Argon2 · cryptography/Fernet · Uvicorn
 
@@ -42,10 +42,25 @@ Project PBNCleaner/
 │   │   │   ├── upload.py          # POST /upload
 │   │   │   ├── cleaning.py        # POST /clean/*
 │   │   │   ├── dataset.py         # GET /dataset/:id, GET /export/*
+│   │   │   ├── auth.py            # Login, session, preferences, and admin account/DB APIs
+│   │   │   ├── menu_access.py     # Role-based menu View/Edit policies
+│   │   │   ├── insights.py        # Uploaded-dataset PBN dashboard API
+│   │   │   ├── insights_beta.py   # Database-backed Insight Hub API
+│   │   │   ├── unit_standards.py  # ABK unit standards & Zona management
+│   │   │   ├── abk_mutation_simulations.py # Insight Hub Simulasi Mutasi API
+│   │   │   ├── flight_estimate.py # Insight Hub Estimasi Biaya Mutasi API
+│   │   │   ├── performance_kinerja.py # Analisis Kinerja DJPb API
+│   │   │   ├── pelantikan_agenda.py # Generate ND Undangan Pelantikan API
+│   │   │   ├── plt_plh.py         # Manajemen Plt./Plh. API
+│   │   │   ├── mutation_analysis.py # Analisis Mutasi/Promosi & Talent Finder API
+│   │   │   ├── candidate_preparation.py # Penyusunan Kandidat API
+│   │   │   ├── fragment_petikan.py # PDF splitting & ZIP export API
+│   │   │   ├── pdf_summary.py     # Groq PDF summary API
 │   │   │   ├── mpk_documents.py   # MPK document and version library
 │   │   │   ├── templates.py       # No-Code Template Studio admin API
-│   │   │   ├── flight_estimate.py # Insight Hub Estimasi Biaya Mutasi API
-│   │   │   └── abk_mutation_simulations.py # Insight Hub Simulasi Mutasi API
+│   │   │   ├── chat.py            # Authenticated Groq chat assistant
+│   │   │   ├── feedback.py        # User feedback & Admin inbox
+│   │   │   └── stored_datasets.py # Stored dataset run management
 │   │   ├── cleaners/
 │   │   │   ├── pbn.py             # PBN Open mode
 │   │   │   ├── pbn_edu.py         # PBN Open + Edu mode
@@ -68,7 +83,10 @@ Project PBNCleaner/
 │   │   │   │   ├── dashboard.py             # Dashboard aggregation
 │   │   │   │   ├── exports.py               # Workbook exports
 │   │   │   │   ├── record_data.py           # Record-data ranges and filters
+│   │   │   │   ├── record_management.py     # Record management & batch updates
 │   │   │   │   ├── records.py               # Record queries and insights
+│   │   │   │   ├── report.py                # Executive report aggregation
+│   │   │   │   ├── report_pptx.py           # Executive report PPTX generation
 │   │   │   │   └── uploads.py               # Upload validation and replacement
 │   │   │   ├── menu_access_service.py       # Menu-level role policies
 │   │   │   ├── pbn_dashboard_service.py     # PBN dashboard analytics
@@ -88,49 +106,58 @@ Project PBNCleaner/
 │   │   │   └── dataset.py         # Pydantic models
 │   │   └── storage/
 │   │       └── dataset_store.py   # In-memory store
+│   ├── sql/                       # Sequential MySQL DDL scripts (001_ through 012_)
 │   ├── main.py                    # FastAPI app entry
 │   ├── run_server.py              # Uvicorn launcher with port detection
 │   └── requirements.txt
 │
 ├── frontend/
 │   └── src/
-│       ├── pages/                 # React Router pages
-│       │   ├── LandingPage.tsx    # / route (feature selector)
-│       │   ├── AnalyticsPage.tsx  # /pbn-analytics route
-│       │   ├── InsightHubPage.tsx  # /insights and /insights-beta routes
-│       │   ├── MpkDocumentPage.tsx # /bahan-pendukung-mpk route
-│       │   ├── PdfSummaryPage.tsx # /summary-pdf-groq route
-│       │   └── CandidatePreparationPage.tsx # /penyusunan-kandidat route
-│       ├── features/
-│       │   ├── upload/
-│       │   │   └── UploadZone.tsx
-│       │   └── cleaning/
-│       │       ├── DataTable.tsx
-│       │       ├── ColumnManager.tsx
-│       │       └── DuplicateRemover.tsx
-│       │   ├── templates/
-│       │   │   ├── TemplateStudioTab.tsx
-│       │   │   ├── components/
-│       │   │   ├── hooks/
-│       │   │   └── __tests__/
-│       │   └── flight_estimate/
-│       │       ├── FlightEstimateTab.tsx
-│       │       ├── components/
-│       │       ├── hooks/
-│       │       └── __tests__/
+│       ├── pages/                 # React Router route shells & pages
+│       │   ├── LandingPage.tsx            # / route (thin shell -> features/landing/)
+│       │   ├── AnalyticsPage.tsx          # /pbn-analytics route
+│       │   ├── InsightHubPage.tsx         # /insights route
+│       │   ├── PerformanceAnalysisPage.tsx # /analisis-kinerja (thin shell -> features/performance/)
+│       │   ├── PelantikanAgendaPage.tsx   # /undangan-pelantikan (thin shell -> features/pelantikan/)
+│       │   ├── PltPlhManagementPage.tsx   # /manajemen-plt-plh route
+│       │   ├── MutationAnalysisPage.tsx   # /analisis-mutasi route
+│       │   ├── CandidatePreparationPage.tsx # /penyusunan-kandidat route
+│       │   ├── FragmentPetikanPage.tsx    # /fragment-petikan route
+│       │   ├── PdfSummaryPage.tsx         # /summary-pdf-groq route
+│       │   ├── MpkDocumentPage.tsx        # /bahan-pendukung-mpk route
+│       │   ├── AdminPage.tsx              # /admin route
+│       │   └── LoginPage.tsx              # /login route
+│       ├── features/              # Domain-scoped UI, hooks, utils, and Vitest specs
+│       │   ├── landing/           # LandingPage modules & tests
+│       │   ├── pelantikan/        # PelantikanWorkspace, 6 hooks, 15 components, utils & 5 test suites
+│       │   ├── performance/       # Analisis Kinerja feature modules, API & tests
+│       │   ├── templates/         # TemplateStudioTab, components, hooks & tests
+│       │   ├── flight_estimate/   # FlightEstimateTab, route map, hooks & tests
+│       │   ├── insight/           # Mobile cards & Simulasi Mutasi modules
+│       │   ├── upload/            # UploadZone & StoredRuns
+│       │   └── cleaning/          # DataTable, ColumnManager, DuplicateRemover
 │       ├── hooks/
-│       │   └── useDataset.ts      # All app state & API calls
+│       │   ├── useDataset.ts      # Dataset cleaning state & API calls
+│       │   ├── useInsightHub.ts   # Insight Hub state & caching
+│       │   └── useViewport.ts     # Responsive mobile/desktop detection
 │       ├── services/
-│       │   └── api.ts             # Axios API layer
+│       │   ├── api/               # Domain-split API clients (client, download, pelantikan, templates, flightEstimate)
+│       │   └── api.ts             # Legacy monolith (being incrementally split into services/api/)
 │       ├── types/
 │       │   └── index.ts           # TypeScript interfaces
 │       ├── components/
+│       │   ├── AppToolbar.tsx     # Clock, theme switcher, diagnostics, and tools
+│       │   ├── ChatWidget.tsx     # Authenticated Groq chat assistant
+│       │   ├── FeedbackWidget.tsx # Menu-tagged feedback form
 │       │   ├── ErrorBanner.tsx
 │       │   └── Spinner.tsx
-│       ├── App.tsx                # React Router setup
+│       ├── App.tsx                # React Router setup & route guards
 │       └── main.tsx               # BrowserRouter wrapper
 │
-├── config.json                    # Centralized config (IP, ports, CORS)
+├── docs/                          # Architecture guardrails (CLAUDE.md, ARCHITECTURE.md) & domain plans
+├── config.json                    # Centralized config (host: "auto", ports, CORS)
+├── resolve-network-config.ps1     # Active LAN/Wi-Fi host & CORS resolver
+├── setup-developer.bat            # One-time Windows developer setup
 ├── run-app-testing.bat            # Local dev launcher
 ├── run-app.bat                    # Network deployment launcher
 ├── deploy-windows.ps1             # Environment setup
@@ -168,18 +195,18 @@ App available at: http://localhost:5173 with live routing
 
 ### 3. Network Deployment
 
-Edit `config.json` for network deployment. Set `host` to the server's address and add the matching frontend URL to `cors_origins`:
+Network deployment auto-detects the active Wi-Fi/LAN IPv4 address by default via `resolve-network-config.ps1` (`"host": "auto"`). To pin a DNS hostname or reserved IP, replace `"auto"` in `config.json`:
 
 ```json
 {
-  "host": "YOUR_SERVER_HOST_OR_IP",
+  "host": "auto",
   "backend_port": 8000,
   "frontend_port": 8081,
   "cors_origins": [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    "http://YOUR_SERVER_HOST_OR_IP:8081",
-    "http://YOUR_SERVER_HOST_OR_IP"
+    "http://localhost:8081",
+    "http://127.0.0.1:8081"
   ]
 }
 ```
@@ -205,7 +232,9 @@ The app uses **React Router v7** for URL-based navigation:
 | `/insights` | InsightHubPage | Canonical employee analytics with Overview, Proyeksi Pensiun, Standardisasi Unit, Estimasi Biaya Mutasi, and Download Data tabs |
 | `/insights-beta` | Redirect | Legacy route redirect to `/insights` |
 | `/analisis-kinerja` | PerformanceAnalysisPage | Kinerja DJPb analysis, records, dashboard, and corrections |
-| `/undangan-pelantikan` | PelantikanAgendaPage | Pelantikan agenda and document generation |
+| `/undangan-pelantikan` | PelantikanAgendaPage | Standardized multi-sheet agenda workflow and agenda history |
+| `/undangan-pelantikan/:agendaId` | PelantikanAgendaPage | Resume or manage a saved Pelantikan agenda |
+| `/undangan-pelantikan-experimental` | Redirect | Legacy redirect to `/undangan-pelantikan` (including `/:agendaId`) |
 | `/manajemen-plt-plh` | PltPlhManagementPage | Alternate-management monitoring and document workflows |
 | `/analisis-mutasi` | MutationAnalysisPage | Experimental Administrator/Pengawas mutation analysis and Talent Finder |
 | `/fragment-petikan` | FragmentPetikanPage | Experimental PDF splitting and ZIP download |

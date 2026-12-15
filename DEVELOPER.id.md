@@ -4,7 +4,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 
 ## Cakupan Rilis
 
-- Pembaruan web saat ini adalah **2.0**. Lihat [catatan pembaruan web 2.0](./Update%20Notes/Update%20Notes%202.0%20Web.md), [1.7.3](./Update%20Notes/Update%20Notes%201.7.3%20Web.md), [1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md), dan [catatan final web 1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md); 1.7.1 tidak boleh diubah. Edisi sebelumnya mencakup [1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [rencana 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), dan [catatan desktop](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
+- Pembaruan web saat ini adalah **2.0**. Lihat [Catatan pembaruan 2.x](./Update%20Notes/Update%20Notes%202.x.md) serta [Catatan pembaruan 1.x](./Update%20Notes/Update%20Notes%201.x.md) untuk seluruh rilis Web dan Desktop 1.x (1.7.1 tetap final dan tidak diubah).
 - Navigasi utama desktop hanya berisi PBN Analytics dan Insight Hub serta tidak memiliki sistem login. Menu tambahan dan alur akun hanya berlaku untuk web.
 - Generate ND Undangan Pelantikan tersedia bagi pengguna web yang sudah masuk; alur semua sheet menjadi rute utama dan unduhan dokumen dapat dipilih berdasarkan unit dan moda. Analisis Kinerja DJPb dapat dilihat publik, termasuk Guest; Super Admin dan God User dapat mengunggah atau menyesuaikan data. Beberapa triwulan disimpan terpisah, dengan penggantian per triwulan dan perbandingan terhadap periode sebelumnya. Bahan Pendukung MPK telah diimplementasikan sebagai pustaka tautan OneDrive ber-versi pada web **1.6.0**; menu terpisah placeholder **Simulasi Mutasi** telah dihapus dan digantikan oleh integrasi penuh di **Insight Hub → Standardisasi Unit**, sedangkan tab **Download Data** dibatasi untuk Level 2–4.
 - Template Studio adalah fitur Admin/Super Admin untuk mengelola versi template Word dan PowerPoint. Fitur ini memeriksa placeholder split-run serta struktur OOXML, menyimpan versi yang belum dihapus dengan nomor versi per-slot yang monoton, menggunakan template kustom aktif dengan fallback template bawaan, dan menyediakan aktivasi, rollback, reset, pratinjau, unduh, serta hapus lembut.
@@ -12,7 +12,7 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 ## Gambaran Umum
 
 - **Tujuan**: Platform pengelolaan data untuk pembersihan dataset PBN dan analitik. Backend menggunakan FastAPI (Python), sedangkan frontend menggunakan React 19, Vite, dan React Router (TypeScript).
-- **Arsitektur**: Routing modular berbasis halaman menggunakan React Router v7. Setiap fitur utama memiliki rute sendiri di `frontend/src/pages/`, dengan hook dan layanan bersama.
+- **Arsitektur & Guardrails**: Routing modular berbasis React Router v7. Seluruh kode baru dan refactoring wajib mematuhi [docs/CLAUDE.md](./docs/CLAUDE.md) dan [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md): jaga `frontend/src/pages/*` tetap sebagai thin route shell, batasi setiap file `.tsx` maksimal **250 baris**, simpan logika fitur di `frontend/src/features/<domain>/` (`components/`, `hooks/`, `utils/`, `__tests__/`), tambahkan endpoint HTTP baru di modul domain `frontend/src/services/api/` (bukan di monolit lama `services/api.ts`), dan sertakan pengujian Vitest + React Testing Library.
 
 ## Mulai Cepat (Lokal)
 
@@ -85,31 +85,44 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
   - `Cleaning Logic/` — direktori file aturan teks (fallback lama; utamakan cleaner programatis).
   - `sql/001_create_cleaning_history.sql` — skrip inisialisasi MySQL untuk database dan tabel.
   - `sql/002_create_plt_plh_monitoring.sql` — skema monitoring Plt./Plh., termasuk snapshot NIP opsional.
+  - `sql/003_create_users_and_sessions.sql` — skema akun web, sesi, dan preferensi tampilan pengguna.
+  - `sql/004_populate_ref_unit_kerja.sql` — data referensi `ref_unit_kerja`.
   - `sql/005_create_pelantikan_agendas.sql` — skema agenda Pelantikan dan snapshot peserta.
+  - `sql/006_create_performance_kinerja.sql` — skema dataset, record, insight, dan log edit Analisis Kinerja.
+  - `sql/007_create_user_feedback.sql` — tabel masukan pengguna dan referensi pengirim.
+  - `sql/008_add_unit_is_active.sql` — menambahkan flag `is_active` pada `ref_unit_kerja` dan `ref_abk_unit`.
+  - `sql/009_create_template_studio.sql` — skema versi dan audit log Template Studio.
   - `sql/010_add_unit_zona.sql` — menambahkan kolom `zona` pada `ref_abk_unit`.
   - `sql/011_create_flight_estimate_tables.sql` — tabel `ref_airports`, `flight_price_cache`, dan `flight_api_monthly_usage`.
   - `sql/012_create_flight_estimate_history.sql` — tabel `flight_estimate_history` untuk riwayat sesi dan pemulihan instan.
 
 - `frontend/` — aplikasi React + Vite dengan React Router
-  - `src/pages/` — komponen halaman untuk setiap rute:
-    - `LandingPage.tsx` — halaman utama dengan pilihan fitur (rute `/`).
+  - `src/pages/` — komponen rute (halaman yang sudah direfaktor berupa thin shell; monolit yang tersisa dipecah bertahap sesuai `docs/ARCHITECTURE.md`):
+    - `LandingPage.tsx` — thin route shell (rute `/`) yang mendelegasikan ke `src/features/landing/`.
+    - `PerformanceAnalysisPage.tsx` — thin route shell (rute `/analisis-kinerja`) yang mendelegasikan ke `src/features/performance/`.
+    - `PelantikanAgendaPage.tsx` — thin route shell (rute `/undangan-pelantikan` & `/:agendaId`) yang mendelegasikan ke `src/features/pelantikan/`.
     - `AnalyticsPage.tsx` — antarmuka pembersihan dataset PBN (rute `/pbn-analytics`).
     - `InsightHubPage.tsx` — dashboard interaktif PBN Open + Edu + HB (rute `/insights`).
-    - `LoginPage.tsx` / `AdminPage.tsx` — login web, inbox feedback, workspace akun Super Admin, dan dialog pemeliharaan database God User.
-    - `PltPlhManagementPage.tsx` — UI monitoring khusus web.
-    - `PelantikanAgendaPage.tsx` — UI agenda, pratinjau peserta, dan pembuatan dokumen khusus web.
-    - `MpkDocumentPage.tsx` — pilihan Dokumen Baru/Version Control, tabel versi, dialog password mutasi, arsip/pulihkan, dan refresh per baris.
-  - `src/App.tsx` — rute, gerbang sesi/peran, dan pemasangan toolbar/chat bersama.
+    - `LoginPage.tsx` / `AdminPage.tsx` — login web, inbox feedback, workspace akun Super Admin, tab Template Studio, dan dialog pemeliharaan database God User.
+    - `PltPlhManagementPage.tsx` — UI monitoring khusus web (`/manajemen-plt-plh`).
+    - `CandidatePreparationPage.tsx` — workspace kandidat dan ekspor PPTX (`/penyusunan-kandidat`).
+    - `MutationAnalysisPage.tsx` — Analisis Mutasi/Promosi & Talent Finder (`/analisis-mutasi`).
+    - `FragmentPetikanPage.tsx` / `PdfSummaryPage.tsx` — pemotongan PDF (`/fragment-petikan`) dan ringkasan PDF Groq (`/summary-pdf-groq`).
+    - `MpkDocumentPage.tsx` — pilihan Dokumen Baru/Version Control, tabel versi, dialog password mutasi, arsip/pulihkan, dan refresh per baris (`/bahan-pendukung-mpk`).
+  - `src/features/pelantikan/` — modul Agenda Pelantikan hasil refactoring (`PelantikanWorkspace.tsx`, `types.ts`, `utils/`, 6 hook di `hooks/`, 15 komponen ≤ 250 baris di `components/`, dan 5 suite pengujian Vitest di `__tests__/`). Lihat [docs/agenda_pelantikan_refactor.md](./docs/agenda_pelantikan_refactor.md).
+  - `src/features/performance/` — modul Analisis Kinerja DJPb (`PerformanceAnalysisFeature.tsx`, `api/performanceApi.ts`, `components/`, `hooks/`, `utils/`, dan `__tests__/`).
+  - `src/features/landing/` — modul halaman utama (`landingData.ts`, `useLandingState.ts`, `components/`, dan `__tests__/`).
+  - `src/App.tsx` — rute, gerbang sesi/peran, dan pemasangan toolbar/chat/feedback bersama.
   - `frontend/index.html` — judul dokumen browser (`MPK Workspace`).
-  - `src/contexts/AuthContext.tsx` — autentikasi, mode Guest, dan status sesi.
+  - `src/contexts/AuthContext.tsx` & `src/contexts/MenuAccessContext.tsx` — autentikasi, mode Guest, status sesi, dan kebijakan View/Edit per menu.
   - `src/components/AppToolbar.tsx` — jam yang dapat digeser, utilitas yang dapat disembunyikan, menu tema, dan dialog toolbar. Konten Patch Notes dalam aplikasi serta versi default dikelola di `PATCH_NOTES` dan `selectedPatchVersion` pada file ini.
   - `src/components/ChatWidget.tsx` — UI Groq chat terautentikasi dan tampilan Markdown.
+  - `src/components/FeedbackWidget.tsx` — formulir masukan ringkas bertag menu di samping Chat AI.
   - `src/main.tsx` — entry point frontend yang membungkus App dengan `<BrowserRouter>`.
-  - `src/hooks/useDataset.ts` — aksi dataset tingkat tinggi dan panggilan API yang digunakan UI.
-  - `src/services/api.ts` — fungsi pembungkus HTTP untuk endpoint backend.
+  - `src/hooks/useDataset.ts` — aksi dataset tingkat tinggi dan panggilan API untuk pembersihan dataset.
+  - `src/services/api/` — modul HTTP per domain yang berbagi `client.ts` (instance Axios & interceptor auth) dan `download.ts` (`downloadBlob`): `pelantikan.ts`, `templates.ts`, `flightEstimate.ts`, serta barrel `index.ts`.
+  - `src/services/api.ts` — monolit API lama (tidak digunakan untuk endpoint baru; mengekspor ulang modul domain untuk kompatibilitas mundur).
   - `src/features/cleaning/DataTable.tsx` — komponen tabel untuk halaman; menangani pagination, filter, dan pengurutan.
-  - `src/pages/InsightHubPage.tsx` — kontrol dan grafik distribusi dashboard; menerima ID dataset dan nama sheet melalui URL.
-  - `src/pages/PerformanceAnalysisPage.tsx` — pemilih triwulan di luar tiga tab Overview/Unit Eselon II/Daftar Pegawai, tampilan per periode, filter, dan dialog pengelolaan data Super Admin.
 
 - `config.json` — konfigurasi deployment terpusat; `host: "auto"` mengaktifkan deteksi alamat LAN dinamis, sedangkan port dan origin CORS loopback tetap dapat diatur.
 - `resolve-network-config.ps1` — resolver host bersama untuk launcher/deployment jaringan; mengutamakan Wi-Fi aktif dan menghitung origin CORS frontend.
@@ -244,7 +257,8 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 
 ## Alur Agenda Pelantikan
 
-- `/undangan-pelantikan` adalah alur semua sheet utama; `/undangan-pelantikan/:agendaId` membuka kembali agenda yang sudah ada, termasuk agenda lama satu sheet. URL lama `/undangan-pelantikan-experimental` diarahkan ke rute utama. Impor dapat menggabungkan semua sheet, sheet terpilih, memisahkan sheet, atau memakai satu sheet. Setiap API agenda memerlukan pengguna yang sudah masuk dan memeriksa kepemilikan agenda.
+- `/undangan-pelantikan` adalah alur semua sheet terstandar (cabang UI satu sheet lama telah dihapus dan digantikan oleh pemilih 4 strategi); `/undangan-pelantikan/:agendaId` membuka kembali agenda yang tersimpan. URL lama `/undangan-pelantikan-experimental` diarahkan ke `/undangan-pelantikan`. Impor mendukung gabung semua sheet (`all_sheets`), gabung sheet terpilih (`selected_sheets`), pisahkan sheet (`isolated_sheets`), atau proses satu sheet (`single_sheet`) melalui `uploadPelantikanExcelWithStrategy`. Setiap API agenda memerlukan pengguna yang sudah masuk dan memeriksa kepemilikan agenda.
+- Implementasi frontend berada di `frontend/src/features/pelantikan/` (thin route shell di `frontend/src/pages/PelantikanAgendaPage.tsx`) dan memanggil `frontend/src/services/api/pelantikan.ts` (diekspor ulang oleh `services/api/index.ts` dan `services/api.ts`).
 - Agenda dan snapshot peserta disimpan di `pelantikan_agendas` dan `pelantikan_agenda_people`. Gunakan `backend/sql/005_create_pelantikan_agendas.sql` untuk instalasi baru; startup menambahkan kolom mode alur, strategi impor, dan provenance yang belum ada pada instalasi lama.
 - Pilihan level jabatan adalah Administrator dan Tinggi Pratama. Pilihan dresscode adalah Wastra Nusantara, PSL Lengkap, atau nilai khusus dari pengguna. Hitung mundur kartu menggunakan tanggal Jakarta dan menampilkan Berakhir untuk tanggal lampau.
 - Unggah roster menerima `.xlsx` dan `.xls` hingga 50 MB. Impor melewati sheet kosong/non-roster dengan pemberitahuan, menyimpan nama sheet/baris sumber, dan menyelesaikan duplikat NIP menurut urutan tab/baris workbook; kemunculan pertama dapat dipilih.
@@ -267,11 +281,10 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
   const navigate = useNavigate();
   navigate('/pbn-analytics');
   ```
-- **State dan API:** Hook `useDataset.ts` mengelola seluruh state dataset dan mengatur panggilan API. Untuk menambahkan halaman fitur:
-  1. Buat komponen halaman baru di `src/pages/MyFeaturePage.tsx`.
-  2. Impor hook `useDataset` untuk mengakses state dan aksi dataset.
-  3. Tambahkan rute di `src/App.tsx`.
-  4. Jika memerlukan endpoint baru, tambahkan ke `src/services/api.ts` dan hubungkan ke `useDataset.ts`.
+- **State, Modul Fitur, dan API (lihat `docs/CLAUDE.md`):**
+  - Jaga `src/pages/*` sebagai thin route shell (hanya membaca parameter rute dan memasang komponen workspace fitur).
+  - Tempatkan komponen domain (maksimal **250 baris** per file `.tsx`), custom hook (`hooks/`), helper murni (`utils/`), dan tes Vitest + React Testing Library (`__tests__/`) di dalam `src/features/<domain>/`.
+  - Tambahkan fungsi API baru pada modul domain di `src/services/api/<domain>.ts` yang berbagi `src/services/api/client.ts` (**jangan** menambah endpoint baru ke monolit lama `src/services/api.ts`). `useDataset.ts` khusus untuk state pembersihan PBN Analytics.
 
 ## Tips Pengujian dan Debugging
 
@@ -289,12 +302,12 @@ Dokumen ini membantu kontributor baru—terutama pengembang pemula—memahami ba
 ## Lokasi Perubahan untuk Tugas Umum
 
 - **Menambahkan modul/fitur baru:**
-  1. Buat komponen halaman di `frontend/src/pages/YourFeaturePage.tsx`.
-  2. Tambahkan rute di `frontend/src/App.tsx` di dalam `<Routes>`.
-  3. Hubungkan halaman melalui `frontend/src/pages/LandingPage.tsx` menggunakan `useNavigate()`.
-  4. Buat endpoint backend di `backend/app/api/` jika diperlukan.
-  5. Tambahkan fungsi API di `frontend/src/services/api.ts`.
-  6. Hubungkan UI ke API melalui `frontend/src/hooks/useDataset.ts` (atau buat hook baru).
+  1. Buat folder fitur di `frontend/src/features/<domain>/` (`components/`, `hooks/`, `utils/`, `__tests__/`, `index.ts`) dengan batas maksimal 250 baris per file `.tsx`.
+  2. Buat thin route shell di `frontend/src/pages/YourFeaturePage.tsx` dan daftarkan rutenya di `frontend/src/App.tsx` di dalam `<Routes>`.
+  3. Hubungkan halaman melalui `frontend/src/features/landing/landingData.ts` menggunakan `useNavigate()`.
+  4. Buat endpoint backend di `backend/app/api/` dan logika bisnis di `backend/app/services/` bila diperlukan.
+  5. Tambahkan fungsi API di modul domain `frontend/src/services/api/<domain>.ts` (ekspor ulang di `services/api/index.ts`).
+  6. Sertakan pengujian Vitest + React Testing Library di `frontend/src/features/<domain>/__tests__/` dan pengujian backend `pytest` di `backend/tests/`.
 
 - **Menambah/mengubah aturan auto-clean:**
   - Untuk aturan sederhana: tambahkan file teks di `backend/Cleaning Logic/` dan petakan di `backend/app/services/dataset_service.py`.
@@ -343,10 +356,12 @@ npm run build              # TypeScript check + Vite build to dist/
 cd backend
 .venv\Scripts\python.exe -m pytest tests/test_mpk_documents.py tests/test_chat_service.py tests/test_auth_migration.py tests/test_main.py -q
 ```
-- Pemeriksaan lint dan build frontend:
+- Pemeriksaan CI frontend (typecheck, lint, tes, dan build):
 ```
 cd frontend
-npm run lint -- src/pages/MpkDocumentPage.tsx src/types/index.ts src/services/api.ts
+npx tsc --noEmit
+npm run lint
+npm run test
 npm run build
 ```
 
@@ -370,7 +385,7 @@ npm run build
 - **Web 1.4.0:** Mencakup seluruh fitur web 1.3.0, alur Generate ND terkini beserta peningkatannya, riwayat/perbandingan/cache multi-triwulan Analisis Kinerja, dan kontrol dashboard terkait yang dijelaskan di atas.
 - **Batas persistensi data:** Dataset pembersihan yang diunggah tetap berada dalam memori dan hilang saat backend dimulai ulang; periode kinerja, agenda, record monitoring, versi dokumen MPK, akun, dan feedback memakai database MySQL/MariaDB yang dikonfigurasi.
 - **Bahan Pendukung MPK:** Web 1.6.0 menyimpan nama dokumen, deskripsi, cluster, tautan eksternal, mode High Security Encryption opsional, password dokumen yang di-hash Argon2, tautan dokumen terenkripsi, tanggal Last Updates manual, nomor versi, status, metadata pembuat/editor, dan baris v1/v2/v3. Operasi edit, pembuatan versi, refresh, hapus, arsip, pulihkan, dan hapus permanen pada dokumen terlindungi memerlukan password saat ini dan ditegakkan oleh backend.
-- **Placeholder web:** Simulasi Mutasi belum menjalankan alur kerja sesuai namanya.
+- **Simulasi Mutasi SDM:** Terintegrasi penuh pada tab **Insight Hub → Standardisasi Unit** dengan persistensi database (`abk_mutation_simulations`), staging manual/Excel, dan peta Before/After; menu placeholder terpisah telah dihapus.
 - **Desktop:** Menu navigasi utamanya hanya PBN Analytics dan Insight Hub; tidak ada login desktop, workspace Admin, atau menu placeholder web.
 
 Jika diperlukan, pengujian unit untuk `dataset_service._load_auto_clean_rules` dapat ditambahkan untuk memastikan perilaku parser, begitu pula panduan kontribusi yang mencakup alur kerja Git tim.

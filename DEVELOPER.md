@@ -3,14 +3,14 @@ Developer Guide
 This file helps new contributors (especially juniors) understand where to make changes, how the project is organized, and common development tasks.
 
 **Release scope**
-- The current web update is **2.0**. See [web update notes 2.0](./Update%20Notes/Update%20Notes%202.0%20Web.md), [web update notes 1.7.3](./Update%20Notes/Update%20Notes%201.7.3%20Web.md), [web update notes 1.7.2](./Update%20Notes/Update%20Notes%201.7.2%20Web.md), and the final [web update notes 1.7.1](./Update%20Notes/Update%20Notes%201.7.1%20Web.md); 1.7.1 is not to be modified. Earlier releases include [web update notes 1.7.0](./Update%20Notes/Update%20Notes%201.7.0%20Web.md), [1.6.0](./Update%20Notes/Update%20Notes%201.6.0%20Web.md), [1.5.3](./Update%20Notes/Update%20Notes%201.5.3%20Web.md), [1.5.2](./Update%20Notes/Update%20Notes%201.5.2%20Web.md), [1.4.1](./Update%20Notes/Update%20Notes%201.4.1%20Web.md), [planned web update 1.4.2](./Update%20Notes/Update%20Notes%201.4.2%20Web.md), [1.4.0](./Update%20Notes/Update%20Notes%201.4.0%20Web.md), [1.3.0](./Update%20Notes/Update%20Notes%201.3.0%20Web.md), [1.2.1](./Update%20Notes/Update%20Notes%201.2.1%20Web.md), and [desktop update notes](./Update%20Notes/Update%20Notes%201.2%20Desktop.md).
+- The current web update is **2.0**. See [Update Notes 2.x](./Update%20Notes/Update%20Notes%202.x.md) and [Update Notes 1.x](./Update%20Notes/Update%20Notes%201.x.md) for all 1.x Web and Desktop releases (1.7.1 remains final and unmodified).
 - Desktop main navigation is limited to PBN Analytics and Insight Hub and has no login system. The additional web menus and account workflow are web-only.
 - Generate ND Undangan Pelantikan is available to signed-in web users; its all-sheets workflow is the primary route, and document downloads can be selected by unit and modality. Analisis Kinerja DJPb is publicly readable, including Guest mode; Super Admins and the reserved God User can upload or adjust data. It retains multiple quarters, with per-quarter replacement and prior-quarter comparisons. Bahan Pendukung MPK is implemented as a versioned OneDrive-link library in web version **1.6.0**; the standalone **Simulasi Mutasi** placeholder menu was removed in favor of full integration inside **Insight Hub → Standardisasi Unit**, and Insight Hub **Download Data** is restricted to Level 2–4 accounts.
 - Template Studio is an Admin/Super Admin feature for versioned Word and PowerPoint templates. It inspects OOXML split-run placeholders and required structures, stores non-deleted versions with monotonic per-slot version numbers, resolves active custom templates with bundled-default fallback, and provides activation, rollback, reset, preview, download, and soft-delete actions.
 
 **Overview**
 - **Purpose**: A data management platform for PBN dataset cleaning and analytics. Backend is FastAPI (Python), frontend is React 19 + Vite with React Router (TypeScript).
-- **Architecture**: Modular page-based routing using React Router v7. Each major feature lives in its own route under `frontend/src/pages/` with shared hooks and services.
+- **Architecture & Guardrails**: Modular route-based frontend using React Router v7. All new code and refactors must follow [docs/CLAUDE.md](./docs/CLAUDE.md) and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md): keep `frontend/src/pages/*` as thin route shells, cap every `.tsx` file at **250 lines**, organize feature logic under `frontend/src/features/<domain>/` (`components/`, `hooks/`, `utils/`, `__tests__/`), place new HTTP endpoints in domain modules under `frontend/src/services/api/` (instead of the deprecated monolithic `services/api.ts`), and ship Vitest + React Testing Library specs.
 
 **Quick start (local)**
 - First-time Windows setup:
@@ -91,6 +91,8 @@ This file helps new contributors (especially juniors) understand where to make c
   - `Cleaning Logic/` — directory containing text rule files (legacy fallback; prefer programmatic cleaners).
   - `sql/001_create_cleaning_history.sql` — MySQL bootstrap script for database and table.
   - `sql/002_create_plt_plh_monitoring.sql` — Plt./Plh. monitoring schema, including the optional NIP snapshot.
+  - `sql/003_create_users_and_sessions.sql` — Web accounts, sessions, and per-user appearance preferences schema.
+  - `sql/004_populate_ref_unit_kerja.sql` — Reference seed data for `ref_unit_kerja`.
   - `sql/005_create_pelantikan_agendas.sql` — Pelantikan agenda and participant snapshot schema.
   - `sql/006_create_performance_kinerja.sql` — Performance Kinerja datasets, records, insights, and edit logs schema.
   - `sql/007_create_user_feedback.sql` — persistent feedback submissions and submitter reference.
@@ -101,27 +103,32 @@ This file helps new contributors (especially juniors) understand where to make c
   - `sql/012_create_flight_estimate_history.sql` — creates `flight_estimate_history` for session history and instant restoration.
 
 - `frontend/` — React + Vite app with React Router
-  - `src/pages/` — page components for each route:
-    - `LandingPage.tsx` — landing page with feature selector cards (`/` route).
+  - `src/pages/` — route components (refactored pages are thin shells; remaining monoliths are being incrementally decomposed per `docs/ARCHITECTURE.md`):
+    - `LandingPage.tsx` — thin route shell (`/` route) delegating to `src/features/landing/`.
+    - `PerformanceAnalysisPage.tsx` — thin route shell (`/analisis-kinerja` route) delegating to `src/features/performance/`.
+    - `PelantikanAgendaPage.tsx` — thin route shell (`/undangan-pelantikan` & `/:agendaId` routes) delegating to `src/features/pelantikan/`.
     - `AnalyticsPage.tsx` — PBN dataset cleaning interface (`/pbn-analytics` route).
     - `InsightHubPage.tsx` — PBN Open + Edu + HB interactive dashboard (`/insights` route).
-    - `LoginPage.tsx` / `AdminPage.tsx` — web authentication entry, feedback inbox, Super Admin account workspace, and the God User database-maintenance dialog.
-    - `PltPlhManagementPage.tsx` — web-only monitoring UI.
-    - `PelantikanAgendaPage.tsx` — web-only agenda, participant preview, and document-generation UI.
-    - `CandidatePreparationPage.tsx` — owner-scoped candidate workspace and profile-generation UI.
+    - `LoginPage.tsx` / `AdminPage.tsx` — web authentication entry, feedback inbox, Super Admin account workspace, Template Studio tab, and the God User database-maintenance dialog.
+    - `PltPlhManagementPage.tsx` — web-only monitoring UI (`/manajemen-plt-plh` route).
+    - `CandidatePreparationPage.tsx` — owner-scoped candidate workspace and profile-generation UI (`/penyusunan-kandidat` route).
+    - `MutationAnalysisPage.tsx` — Administrator/Pengawas mutation analysis & Talent Finder (`/analisis-mutasi` route).
+    - `FragmentPetikanPage.tsx` / `PdfSummaryPage.tsx` — PDF splitting (`/fragment-petikan`) and Groq PDF summarization (`/summary-pdf-groq`).
+    - `MpkDocumentPage.tsx` — Bahan Pendukung MPK choice dialog, version table, password-gated mutations, archive/restore, and per-row refresh (`/bahan-pendukung-mpk` route).
+  - `src/features/pelantikan/` — refactored Agenda Pelantikan feature module (`PelantikanWorkspace.tsx`, `types.ts`, `utils/`, 6 hooks in `hooks/`, 15 components ≤ 250 lines in `components/`, and 5 Vitest unit/integration suites in `__tests__/`). See [docs/agenda_pelantikan_refactor.md](./docs/agenda_pelantikan_refactor.md).
+  - `src/features/performance/` — refactored Analisis Kinerja DJPb module (`PerformanceAnalysisFeature.tsx`, `api/performanceApi.ts`, `components/`, `hooks/`, `utils/`, and `__tests__/`).
+  - `src/features/landing/` — refactored landing page module (`landingData.ts`, `useLandingState.ts`, `components/`, and `__tests__/`).
   - `src/App.tsx` — React Router routes, session gate, role gate, and shared toolbar/chat/feedback widget mounting.
   - `frontend/index.html` — browser document title (`MPK Workspace`).
-  - `src/contexts/AuthContext.tsx` — authentication, Guest mode, and session state.
+  - `src/contexts/AuthContext.tsx` & `src/contexts/MenuAccessContext.tsx` — authentication, Guest mode, session state, and per-menu View/Edit policy checks.
   - `src/components/AppToolbar.tsx` — draggable clock, collapsible tools, theme menu, and toolbar dialogs. The in-app Patch Notes content and default selected version are maintained in `PATCH_NOTES` and `selectedPatchVersion` here.
   - `src/components/ChatWidget.tsx` — authenticated Groq chat UI and Markdown rendering.
   - `src/components/FeedbackWidget.tsx` — compact menu-tagged feedback form beside Groq chat.
   - `src/main.tsx` — app entry point wrapping App with `<BrowserRouter>`.
-  - `src/hooks/useDataset.ts` — high-level dataset actions and API calls used across UI.
-  - `src/services/api.ts` — HTTP wrapper functions to backend endpoints.
+  - `src/hooks/useDataset.ts` — high-level dataset actions and API calls used across cleaning UI.
+  - `src/services/api/` — domain-split HTTP modules sharing `client.ts` (Axios instance & auth interceptors) and `download.ts` (`downloadBlob`): `pelantikan.ts`, `templates.ts`, `flightEstimate.ts`, plus `index.ts` barrel exports.
+  - `src/services/api.ts` — legacy API monolith (deprecated for new endpoints; re-exports migrated domain modules for backwards compatibility).
   - `src/features/cleaning/DataTable.tsx` — table viewer; handles paging, filtering, sorting.
-  - `src/pages/InsightHubPage.tsx` — dashboard controls and distribution charts; receives the current dataset ID and sheet name in the URL.
-  - `src/pages/PerformanceAnalysisPage.tsx` — quarter selector outside the Overview/Unit Eselon II/Daftar Pegawai tabs, period-aware views, filters, and Super Admin data-management dialog.
-  - `src/pages/MpkDocumentPage.tsx` — Bahan Pendukung MPK choice dialog, version table, password-gated mutations, archive/restore, and per-row refresh.
 
 - `config.json` — centralized deployment config; `host: "auto"` enables dynamic LAN address discovery, while ports and loopback CORS origins remain configurable.
 - `resolve-network-config.ps1` — shared host resolver used by network launch/deployment scripts; it prefers active Wi-Fi and computes the corresponding frontend CORS origin.
@@ -249,7 +256,8 @@ This file helps new contributors (especially juniors) understand where to make c
 
 ## Pelantikan agenda workflow
 
-- `/undangan-pelantikan` is the primary all-sheets workflow; `/undangan-pelantikan/:agendaId` resumes an existing agenda, including legacy single-sheet agendas. Old `/undangan-pelantikan-experimental` URLs redirect to the primary route. Import can combine all sheets, combine selected sheets, isolate sheets, or use one sheet. Every agenda API call requires a signed-in user and checks ownership.
+- `/undangan-pelantikan` is the standardized all-sheets workflow (legacy single-sheet UI branches were removed in favor of the 4-strategy selector); `/undangan-pelantikan/:agendaId` resumes any saved agenda. Old `/undangan-pelantikan-experimental` URLs redirect to `/undangan-pelantikan`. Import can combine all sheets (`all_sheets`), combine selected sheets (`selected_sheets`), isolate sheets (`isolated_sheets`), or process one sheet (`single_sheet`) via `uploadPelantikanExcelWithStrategy`. Every agenda API call requires a signed-in user and checks ownership.
+- Frontend implementation lives in `frontend/src/features/pelantikan/` (thin route shell at `frontend/src/pages/PelantikanAgendaPage.tsx`) and calls `frontend/src/services/api/pelantikan.ts` (re-exported by `services/api/index.ts` and `services/api.ts`).
 - Agenda records and participant snapshots are persisted in `pelantikan_agendas` and `pelantikan_agenda_people`. Use `backend/sql/005_create_pelantikan_agendas.sql` for fresh installations; startup adds missing workflow, import-strategy, and provenance columns on existing installations.
 - The form's level choices are Administrator and Tinggi Pratama. Dress code choices are Wastra Nusantara, PSL Lengkap, or a user-entered value. The card countdown uses the Jakarta date and shows Berakhir for past dates.
 - Roster upload accepts `.xlsx` and `.xls` up to 50 MB. Import skips empty/non-roster sheets with a notice, persists each source sheet/row, and resolves NIP duplicates by workbook-tab/row order; the first occurrence is selectable.
@@ -271,11 +279,10 @@ This file helps new contributors (especially juniors) understand where to make c
   const navigate = useNavigate();
   navigate('/pbn-analytics');
   ```
-- **State & API:** `useDataset.ts` hook manages all dataset state and orchestrates API calls. To add a new feature page:
-  1. Create a new page component in `src/pages/MyFeaturePage.tsx`.
-  2. Import `useDataset` hook to access dataset state/actions.
-  3. Add route in `src/App.tsx`.
-  4. If you need new API endpoints, add them to `src/services/api.ts` and wire them into `useDataset.ts`.
+- **State, Feature Modules & API (see `docs/CLAUDE.md`):**
+  - Keep `src/pages/*` as thin route shells (reading route params and mounting a feature workspace).
+  - Put domain components (strictly **≤ 250 lines** per `.tsx` file), custom hooks (`hooks/`), pure helpers (`utils/`), and Vitest + React Testing Library specs (`__tests__/`) inside `src/features/<domain>/`.
+  - Add new API functions to a domain module under `src/services/api/<domain>.ts` sharing `src/services/api/client.ts` (do **not** add new endpoints to the legacy `src/services/api.ts` monolith). `useDataset.ts` is only for PBN Analytics cleaning state.
 
 **Testing & debugging tips**
 - Reproduce the API locally using curl/Postman or the UI. Key endpoints:
@@ -290,12 +297,12 @@ This file helps new contributors (especially juniors) understand where to make c
 
 **Where to edit for common tasks**
 - **Add a new module/feature:**
-  1. Create a new page component in `frontend/src/pages/YourFeaturePage.tsx`.
-  2. Add a new route in `frontend/src/App.tsx` under `<Routes>`.
-  3. Link to it from `frontend/src/pages/LandingPage.tsx` using `useNavigate()`.
-  4. Implement backend endpoints in `backend/app/api/` as needed.
-  5. Add API functions in `frontend/src/services/api.ts`.
-  6. Wire the UI to use those APIs via `frontend/src/hooks/useDataset.ts` (or create a new hook for your feature).
+  1. Create a feature folder in `frontend/src/features/<domain>/` (`components/`, `hooks/`, `utils/`, `__tests__/`, `index.ts`) keeping every `.tsx` file ≤ 250 lines.
+  2. Create a thin route shell in `frontend/src/pages/YourFeaturePage.tsx` and register it in `frontend/src/App.tsx` under `<Routes>`.
+  3. Link to it from `frontend/src/features/landing/landingData.ts` using `useNavigate()`.
+  4. Implement backend endpoints in `backend/app/api/` and business logic in `backend/app/services/` as needed.
+  5. Add API functions in a domain module under `frontend/src/services/api/<domain>.ts` (re-export in `services/api/index.ts`).
+  6. Add Vitest + React Testing Library tests in `frontend/src/features/<domain>/__tests__/` and backend `pytest` coverage in `backend/tests/`.
 
 - **Add/modify auto-clean rules:** 
   - For quick rules: add a text file in `backend/Cleaning Logic/` and map it in `backend/app/services/dataset_service.py`.
@@ -343,10 +350,12 @@ npm run build              # TypeScript check + Vite build to dist/
 cd backend
 .venv\Scripts\python.exe -m pytest tests/test_mpk_documents.py tests/test_chat_service.py tests/test_auth_migration.py tests/test_main.py -q
 ```
-- Frontend lint and build:
+- Frontend CI checks (typecheck, lint, tests, and build):
 ```
 cd frontend
-npm run lint -- src/pages/MpkDocumentPage.tsx src/types/index.ts src/services/api.ts
+npx tsc --noEmit
+npm run lint
+npm run test
 npm run build
 ```
 
